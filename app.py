@@ -13,13 +13,13 @@ from core.protocol import Modem
 from core.mock import MockModem
 from service.store import Store
 from service.poller import Poller
-from service.presence import should_suppress, attending, PRESENCE_STALE_SECONDS
+from service.presence import should_suppress, attending
 from ui.server import create_app
 from notify import notify
 from version import APP_NAME, APP_VERSION
 
 
-log = logging.getLogger("mifi-sms.app")
+log = logging.getLogger("messagebit.app")
 WINDOW_TITLE = "{} {}".format(APP_NAME, APP_VERSION)
 
 

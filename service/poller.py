@@ -5,7 +5,7 @@ import time
 from core.protocol import ModemOffline, ModemError
 
 
-log = logging.getLogger("mifi-sms.poller")
+log = logging.getLogger("messagebit.poller")
 
 
 class Poller:

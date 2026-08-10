@@ -1,11 +1,11 @@
-# mifi-sms — نرم‌افزار پیامک مودم Neterbit NWR-945X
+# MessageBit — نرم‌افزار پیامک مودم Neterbit NWR-945X
 
 نرم‌افزار دسکتاپ ویندوز برای خواندن، آرشیو، ارسال و مدیریت پیامک روی مودم NWR-945X. معماری سه‌لایه، رابط FastAPI، پوسته‌ی native با pywebview و آیکن system tray.
 
 ## ساختار
 
 ```
-mifi-sms/
+messagebit/
   config.py            تنظیمات و مسیرهای %APPDATA%
   app.py               نقطه‌ی ورود: سرور + poller + پنجره + tray
   probe.py             فاز صفر: دامپ خام پاسخ مودم
@@ -28,7 +28,7 @@ mifi-sms/
   uv.lock              قفل نسخه‌ها
   run.bat              اجرا در حالت توسعه (uv)
   build.bat            ساخت exe (uv)
-  mifi-sms.spec        پیکربندی PyInstaller
+  messagebit.spec      پیکربندی PyInstaller
 ```
 
 ## پیش‌نیاز: uv
@@ -63,14 +63,14 @@ uv run python app.py
 روی همان ویندوزی که اجرا می‌شود، دابل‌کلیک روی `build.bat` (از `uv sync` و `uv run pyinstaller` استفاده می‌کند). خروجی:
 
 ```
-dist\mifi-sms\mifi-sms.exe
+dist\MessageBit\MessageBit.exe
 ```
 
-حالت onedir است، پس کل پوشه‌ی `dist\mifi-sms` را جابه‌جا کن. دیتابیس و تنظیمات در `%APPDATA%\mifi-sms` ذخیره می‌شوند و نیازی به دسترسی admin نیست.
+حالت onedir است، پس کل پوشه‌ی `dist\MessageBit` را جابه‌جا کن. دیتابیس و تنظیمات در `%APPDATA%\MessageBit` ذخیره می‌شوند و نیازی به دسترسی admin نیست.
 
 ## تنظیمات
 
-از فایل `%APPDATA%\mifi-sms\config.json` یا متغیرهای محیطی خوانده می‌شود (نمونه در `.env.example`). کلیدهای مهم:
+از فایل `%APPDATA%\MessageBit\config.json` یا متغیرهای محیطی خوانده می‌شود (نمونه در `.env.example`). کلیدهای مهم:
 
 - `poll_interval` فاصله‌ی poll به ثانیه
 - `auto_delete` خالی‌کردن خودکار حافظه‌ی مودم هنگام عبور از سقف

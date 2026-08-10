@@ -1,10 +1,18 @@
 import json
 import os
 
+from version import APP_NAME
+
 
 def data_dir():
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    path = os.path.join(base, "mifi-sms")
+    path = os.path.join(base, APP_NAME)
+    legacy = os.path.join(base, "mifi-sms")
+    if not os.path.exists(path) and os.path.isdir(legacy):
+        try:
+            os.rename(legacy, path)
+        except OSError:
+            path = legacy
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -81,4 +89,4 @@ def db_path():
 
 
 def log_path():
-    return os.path.join(data_dir(), "mifi-sms.log")
+    return os.path.join(data_dir(), "messagebit.log")

@@ -1,6 +1,3 @@
-import time
-
-
 PRESENCE_STALE_SECONDS = 12
 
 

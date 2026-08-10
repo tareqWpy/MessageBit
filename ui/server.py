@@ -11,7 +11,7 @@ from core.protocol import ModemOffline, ModemError, to_intl
 from version import APP_NAME, APP_VERSION
 
 
-log = logging.getLogger("mifi-sms.server")
+log = logging.getLogger("messagebit.server")
 
 STATIC_TYPES = {".js": "application/javascript", ".css": "text/css"}
 

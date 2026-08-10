@@ -6,7 +6,7 @@ import sys
 import config
 from version import APP_NAME, AUMID
 
-log = logging.getLogger("mifi-sms.notify")
+log = logging.getLogger("messagebit.notify")
 
 _backend = None
 

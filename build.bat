@@ -14,7 +14,6 @@ if errorlevel 1 (
 )
 
 taskkill /F /IM MessageBit.exe >nul 2>&1
-taskkill /F /IM mifi-sms.exe >nul 2>&1
 timeout /t 1 /nobreak >nul
 
 uv sync
@@ -25,7 +24,7 @@ if errorlevel 1 (
 )
 
 uv run python make_version.py %VER%
-uv run pyinstaller --noconfirm --clean mifi-sms.spec
+uv run pyinstaller --noconfirm --clean messagebit.spec
 
 echo.
 echo Build finished: dist\MessageBit\MessageBit.exe  (version %VER%)

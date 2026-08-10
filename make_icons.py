@@ -13,7 +13,6 @@ def default_image(size=256):
     pad = int(size * 0.12)
     r = int(size * 0.22)
     d.rounded_rectangle([pad, pad, size - pad, size - pad], radius=r, fill=(76, 141, 255, 255))
-    bw = int(size * 0.16)
     d.rounded_rectangle(
         [int(size * 0.30), int(size * 0.34), int(size * 0.70), int(size * 0.60)],
         radius=int(size * 0.07),
