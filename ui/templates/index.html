@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__APP_NAME__</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="side">
+    <div class="side-head">
+      <div class="brand">
+        <h1 title="نسخه __VERSION__">__APP_NAME__ <span style="font-size:11px;color:var(--muted);font-weight:400">v__VERSION__</span></h1>
+        <div class="tools">
+          <button class="icon-btn" id="themeBtn" title="روشن/تاریک"></button>
+          <button class="icon-btn" id="paletteBtn" title="رنگ برنامه"></button>
+          <button class="icon-btn" id="fsBtn" title="تمام صفحه"></button>
+          <button class="icon-btn" id="exportBtn" title="خروجی پشتیبان"></button>
+          <button class="icon-btn" id="settingsBtn" title="تنظیمات"></button>
+        </div>
+      </div>
+      <div class="tabs">
+        <div class="tab active" id="tabMessages">گفتگوها</div>
+        <div class="tab" id="tabContacts">مخاطبین</div>
+      </div>
+    </div>
+    <div class="searchbar" id="searchWrap"><input id="search" placeholder="جستجو در گفتگوها و متن پیام‌ها…"></div>
+    <div class="list" id="list"></div>
+    <div class="side-foot"><button class="btn" id="footBtn">پیام جدید</button></div>
+  </div>
+
+  <div class="main">
+    <div class="chat-head" id="chatHead" style="display:none">
+      <div class="avatar" id="headAvatar"></div>
+      <div class="ttl"><div class="name" id="headName"></div><div class="num" id="headNum"></div></div>
+      <div class="chat-search" id="chatSearch"><input id="chatSearchInput" placeholder="جستجو در این گفتگو…"></div>
+      <button class="icon-btn" id="chatSearchBtn" title="جستجو در گفتگو"></button>
+      <button class="icon-btn" id="renameBtn" title="نام‌گذاری مخاطب"></button>
+    </div>
+    <div class="thread" id="thread"></div>
+    <button class="unread-pill" id="unreadPill"></button>
+    <div class="empty" id="empty"><div class="big">✉</div><div>یک گفتگو را انتخاب کن یا «پیام جدید» بزن</div></div>
+    <div class="composer" id="composer" style="display:none">
+      <div class="compose-num" id="composeNum" style="display:none">
+        <input id="numInput" type="text" inputmode="tel" placeholder="شماره گیرنده (مثال: 09xxxxxxxxx)">
+      </div>
+      <div class="compose-row">
+        <textarea id="text" placeholder="متن پیام…  (ارسال: Ctrl+Enter)"></textarea>
+        <button class="send-btn" id="sendBtn" title="ارسال">➤</button>
+      </div>
+      <div class="counter" id="counter"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="settingsModal">
+  <div class="modal">
+    <h2>تنظیمات</h2>
+    <div class="field"><label>IP مودم</label><input id="s_ip"></div>
+    <div class="field"><label>نام کاربری</label><input id="s_user"></div>
+    <div class="field"><label>رمز عبور (خالی = بدون تغییر)</label><input id="s_pass" type="password" placeholder="••••••"></div>
+    <div class="field"><label>فاصله‌ی بررسی (ثانیه)</label><input id="s_interval" type="number" min="1"></div>
+    <div class="field"><label>نگه‌داشتن چند پیام دریافتی روی مودم</label><input id="s_keep" type="number" min="0"></div>
+    <div class="field"><label>نگه‌داشتن چند پیام ارسالی روی مودم</label><input id="s_keepsent" type="number" min="0"></div>
+    <div class="field"><label>نوتیف بعد از چند ثانیه بی‌فعالیتی (حتی داخل همان چت)</label><input id="s_idle" type="number" min="0"></div>
+    <div class="field rowf"><label>حذف خودکار دریافتی از مودم</label>
+      <span class="switch"><input type="checkbox" id="s_autodel"><span class="slider"></span></span></div>
+    <div class="field rowf"><label>مدیریت خودکار صندوق ارسالی</label>
+      <span class="switch"><input type="checkbox" id="s_drainout"><span class="slider"></span></span></div>
+    <div class="field rowf"><label>پخش صدا هنگام نوتیف</label>
+      <span class="switch"><input type="checkbox" id="s_sound"><span class="slider"></span></span></div>
+    <div class="note" id="restartNote"></div>
+    <div class="modal-foot">
+      <button class="btn" id="saveSettings">ذخیره</button>
+      <button class="btn ghost" id="closeSettings">بستن</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="contactModal">
+  <div class="modal">
+    <h2 id="contactModalTitle">مخاطب جدید</h2>
+    <div class="field"><label>نام</label><input id="c_name"></div>
+    <div class="field"><label>شماره</label><input id="c_number" type="text" inputmode="tel" style="direction:ltr;text-align:right"></div>
+    <div class="modal-foot">
+      <button class="btn" id="saveContact">ذخیره</button>
+      <button class="btn ghost" id="closeContact">بستن</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="confirmModal">
+  <div class="modal sm">
+    <h2 id="confirmTitle">تأیید</h2>
+    <p class="msg" id="confirmMsg"></p>
+    <div class="modal-foot">
+      <button class="btn danger" id="confirmYes">تأیید</button>
+      <button class="btn ghost" id="confirmNo">لغو</button>
+    </div>
+  </div>
+</div>
+
+<div class="palette" id="palette">
+  <div class="pt">رنگ اصلی برنامه</div>
+  <div class="swatches" id="swatches"></div>
+</div>
+
+<div class="island" id="island"><div id="islandInner" style="display:flex;align-items:center;gap:10px"></div></div>
+<div class="ctx-menu" id="ctxMenu"></div>
+<div class="toast" id="toast"></div>
+
+<script>window.MB={token:"__TOKEN__",appName:"__APP_NAME__",version:"__VERSION__"};</script>
+<script src="/static/app.js"></script>
+</body>
+</html>
