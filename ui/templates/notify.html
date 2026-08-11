@@ -117,14 +117,15 @@ function pushNotif(entry){
   let c=cards[number];
   if(!c)c=build(number,name);
   else{c.el.classList.remove("pulse");void c.el.offsetWidth;c.el.classList.add("pulse");}
-  c.count+=1;
+  if(entry.unread!=null&&entry.unread>0)c.count=entry.unread;
+  else c.count+=1;
   const av=c.el.querySelector(".av");
   av.style.background=colorFor(number||name);
   av.textContent=initial(name,number);
   c.el.querySelector(".nm").textContent=name;
   c.el.querySelector(".tx").textContent=text;
   const cnt=c.el.querySelector(".cnt");
-  if(c.count>1){cnt.style.display="";cnt.textContent=c.count+" پیام جدید";}
+  if(c.count>1){cnt.style.display="";cnt.textContent=c.count+" پیام خوانده‌نشده";}
   else cnt.style.display="none";
   arm(number);
   measure();

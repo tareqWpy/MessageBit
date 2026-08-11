@@ -4,7 +4,10 @@ import sys
 
 log = logging.getLogger("messagebit.notifier")
 
-CARD_MARGIN = 12
+CARD_MARGIN = 14
+BOTTOM_GAP = 26
+PARK_X = -32000
+PARK_Y = 0
 
 
 def _rect_work_area():
@@ -18,6 +21,33 @@ def _rect_work_area():
     rect = RECT()
     ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
     return rect
+
+
+def _taskbar_info():
+    import ctypes
+    from ctypes import wintypes
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                    ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+
+    class APPBARDATA(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND),
+                    ("uCallbackMessage", wintypes.UINT), ("uEdge", wintypes.UINT),
+                    ("rc", RECT), ("lParam", wintypes.LPARAM)]
+
+    shell = ctypes.windll.shell32
+    state = APPBARDATA()
+    state.cbSize = ctypes.sizeof(state)
+    flags = int(shell.SHAppBarMessage(4, ctypes.byref(state)))
+    pos = APPBARDATA()
+    pos.cbSize = ctypes.sizeof(pos)
+    shell.SHAppBarMessage(5, ctypes.byref(pos))
+    return {
+        "autohide": bool(flags & 1),
+        "edge": int(pos.uEdge),
+        "height": int(pos.rc.bottom) - int(pos.rc.top),
+    }
 
 
 def _dpi_scale(hwnd=None):
@@ -63,6 +93,8 @@ class Notifier:
         self.main_window = None
         self.main_opener = None
         self.ready = False
+        self._loaded = False
+        self._shown = False
         self._visible = False
 
     def set_window(self, window):
@@ -78,7 +110,7 @@ class Notifier:
     def available(self):
         return sys.platform.startswith("win") and self.window is not None and self.ready
 
-    def push(self, number, name, text, ts=None):
+    def push(self, number, name, text, ts=None, unread=None):
         if not self.config.get("notify_custom", True):
             return False
         if not self.available():
@@ -88,14 +120,13 @@ class Notifier:
             "name": name or "",
             "text": text or "",
             "ts": ts,
+            "unread": unread,
             "theme": self.ui_state.get("theme") or "dark",
             "accent": self.ui_state.get("accent"),
             "duration": int(self.config.get("notify_duration", 6) or 6),
         }
         script = "window.pushNotif(" + json.dumps(payload, ensure_ascii=False) + ")"
         try:
-            if not self._visible:
-                self.place(360, 96)
             self.window.evaluate_js(script)
         except Exception:
             log.warning("push evaluate_js failed", exc_info=True)
@@ -105,6 +136,37 @@ class Notifier:
             _play_sound()
         return True
 
+    def prime(self):
+        window = self.window
+        if window is None:
+            return
+        try:
+            window.move(PARK_X, PARK_Y)
+            window.show()
+            self._shown = True
+            self._visible = False
+        except Exception:
+            log.warning("prime failed", exc_info=True)
+
+    def _corner(self, w_log, h_log, scale):
+        area = _rect_work_area()
+        right = int(area.right / scale)
+        top = int(area.top / scale)
+        bottom = int(area.bottom / scale)
+        x = right - w_log - CARD_MARGIN
+        if self.config.get("notify_position", "top-right") == "bottom-right":
+            extra = 0
+            try:
+                info = _taskbar_info()
+                if info and info["edge"] == 3 and info["autohide"]:
+                    extra = int(max(0, info["height"] / scale))
+            except Exception:
+                extra = 0
+            y = bottom - h_log - BOTTOM_GAP - extra
+        else:
+            y = top + CARD_MARGIN
+        return x, y
+
     def place(self, width, height):
         window = self.window
         if window is None:
@@ -113,30 +175,16 @@ class Notifier:
             scale = _dpi_scale(self.hwnd)
             w_log = max(1, int(round(width)))
             h_log = max(1, int(round(height)))
-            margin = CARD_MARGIN
-            area = _rect_work_area()
-            right = int(area.right / scale)
-            top = int(area.top / scale)
-            bottom = int(area.bottom / scale)
-            position = self.config.get("notify_position", "top-right")
-            x = right - w_log - margin
-            if position == "bottom-right":
-                y = bottom - h_log - margin
-            else:
-                y = top + margin
+            x, y = self._corner(w_log, h_log, scale)
             window.resize(w_log, h_log)
             window.move(x, y)
             self._round_corners(int(round(w_log * scale)), int(round(h_log * scale)), scale)
-            if not self._visible:
+            if not self._shown:
                 window.show()
-                self._visible = True
+                self._shown = True
+            self._visible = True
         except Exception:
             log.warning("place failed", exc_info=True)
-            try:
-                window.show()
-                self._visible = True
-            except Exception:
-                pass
 
     def _round_corners(self, width, height, scale):
         if not self.hwnd:
@@ -156,7 +204,7 @@ class Notifier:
         self._visible = False
         try:
             if self.window is not None:
-                self.window.hide()
+                self.window.move(PARK_X, PARK_Y)
         except Exception:
             pass
 

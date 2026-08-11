@@ -1,6 +1,6 @@
 # سند Handoff — MessageBit (نرم‌افزار پیامک مودم Neterbit NWR-945X)
 
-این سند وضعیت فعلی پروژه را کامل توصیف می‌کند تا در یک چت تازه بتوان سریع ادامه داد. نسخه‌ی فعلی: **1.6.1**. تمرکز بعدی: **نوتیفیکیشن** (بخش ۹ را ببین).
+این سند وضعیت فعلی پروژه را کامل توصیف می‌کند تا در یک چت تازه بتوان سریع ادامه داد. نسخه‌ی فعلی کد: **1.6.1** (نوتیفیکیشن سفارشی از این نسخه به بعد اضافه شده؛ build بعدی پیشنهادی **1.7.0**). تمرکز بعدی: **بازآرایی/ریفکتور کل کد** (clean-code، design pattern، performance، انتقال globalها به جای مناسب) — بخش ۱۱ را ببین. کار **نوتیفیکیشن کامل شده** (بخش ۹).
 
 نام داخلی/پکیج: `messagebit`. نام محصول و پوشه‌ی داده: `MessageBit`. اسم قدیمی `mifi-sms` کاملاً حذف شده (فقط یک مسیر legacy برای مهاجرت پوشه‌ی داده باقی مانده).
 
@@ -101,7 +101,8 @@ build.bat 1.6.1               ساخت exe (uv sync → make_version → pyinsta
 
 ## ۶. خلاصه‌ی ویژگی‌های ساخته‌شده (تا 1.6.1)
 
-- **گفتگوها**: گروه‌بندی بر اساس شماره، آواتار رنگی، شمارنده‌ی خوانده‌نشده، تاریخ شمسی، سنجاق/بی‌صدا/مسدود، حذف تک‌پیام و کل گفتگو (tombstone)، خوانده‌شدن با اسکرول + قرص «N پیام خوانده‌نشده».
+- **گفتگوها**: گروه‌بندی بر اساس شماره، آواتار رنگی، شمارنده‌ی خوانده‌نشده، تاریخ شمسی، سنجاق/بی‌صدا/مسدود، حذف تک‌پیام و کل گفتگو (tombstone). **خوانده‌شدن پیام‌به‌پیام**: هر پیام خوانده‌نشده که ۶۰٪ وارد دید شود جداگانه read می‌شود (IntersectionObserver در `observeUnread`/`flushRead` → `POST /api/messages/read` → `store.mark_read_ids`)؛ اسکرول به انتها هم بقیه را یک‌جا می‌بندد (`/api/conversation/read`). قرص «N پیام خوانده‌نشده» و بَج لیست هم‌زمان کم می‌شوند.
+- **نوتیف سفارشی سبک تلگرام**: بخش ۹.
 - **انتخاب گروهی**: انتخاب چند چت یا چند پیام (کشش‌مانند تلگرام با عبور از ردیف)، جزیره‌ی شناور اکشن.
 - **سرچ سراسری** (مثل تلگرام): FTS5 trigram، نرمال‌سازی فارسی (ی/ک، نیم‌فاصله، اعراب، ارقام)، preview با بولد روی متن اصلی، صفحه‌بندی keyset + lazy load با IntersectionObserver + skeleton، پرش به همان پیام. سرچ درون‌چتی جدا هم هست.
 - **فیلتر تاریخ**: تقویم بازه‌ای **جلالی/میلادی** (پورت vanilla از jalaali-js، دقیقاً منطبق با پیاده‌سازی پایتون).
@@ -116,7 +117,9 @@ build.bat 1.6.1               ساخت exe (uv sync → make_version → pyinsta
 
 ## ۷. endpointهای مهم (ui/server.py)
 
-`/api/status`, `/api/presence`, `/api/conversations?q=&folder=`, `/api/search?q=&after=&before=&cursor=&limit=`, `/api/thread`, `/api/send`, `/api/message(s)/delete`, `/api/conversation/{read,pin,mute,block,delete}`, `/api/conversations/{reorder,action}`, `/api/contact(s)`, `/api/folders*` (create/rename/delete/add/remove/enable/reorder/بالک delete/for)، `/api/settings`، `/api/theme` (تم بومی).
+`/api/status`, `/api/presence`, `/api/conversations?q=&folder=`, `/api/search?q=&after=&before=&cursor=&limit=`, `/api/thread`, `/api/send`, `/api/message(s)/delete`, `/api/messages/read` (ids → mark_read_ids)، `/api/conversation/{read,pin,mute,block,delete}`, `/api/conversations/{reorder,action}`, `/api/contact(s)`, `/api/folders*` (create/rename/delete/add/remove/enable/reorder/بالک delete/for)، `/api/settings`، `/api/theme` (تم بومی + accent)، و صفحه‌ها: `GET /` و `GET /notify`.
+
+استاتیک‌ها (`/static/*`) با هدر `Cache-Control: no-store` و آدرس‌شان در قالب پارامتر نسخه‌ی یکتای هر اجرا دارد (`?v=__ASSETVER__` که در `render_index` جایگزین می‌شود) — برای جلوگیری از کشِ کهنه‌ی WebView در حین توسعه.
 
 امنیت: سرور فقط روی `127.0.0.1`؛ توکن تصادفی هر اجرا؛ بررسی Host/Origin؛ docs غیرفعال؛ محتوای پیام در لاگ نمی‌رود.
 
@@ -145,24 +148,58 @@ build.bat 1.6.1               ساخت exe (uv sync → make_version → pyinsta
 
 معماری: یک **پنجره‌ی دوم pywebview** بدون‌فریم، always-on-top، مخفی هنگام شروع، که صفحه‌ی `/notify` (قالب `notify.html`) را نشان می‌دهد. مستقل از پنجره‌ی اصلی است، پس حتی وقتی برنامه در tray/مینیمایز باشد هم نمایش داده می‌شود.
 
-- **مسیر رخداد:** `poller → on_new(messages)` در `app.py`. برای هر پیام (پس از عبور از فیلترهای موجود `should_suppress`/`is_muted`/`is_blocked`) `notifier.push(number, name, text, ts)` صدا می‌شود. اگر custom در دسترس نبود (غیرویندوز، یا webview هنوز آماده نیست، یا `notify_custom=False`)، fallback به `notify()` (toast ویندوز) می‌رود. صدا فقط یک‌بار پخش می‌شود.
-- **`notifier.py`:** `Notifier.push` با `window.evaluate_js("window.pushNotif({...})")` کارت را به صفحه می‌فرستد. صفحه هنگام هر تغییر، ارتفاع/عرض CSS خود را با `pywebview.api.resize(w,h)` گزارش می‌دهد؛ `Notifier.place` مختصات گوشه‌ی راست‌پایینِ work area را با اسکیل DPI حساب و پنجره را resize/move/show می‌کند. خالی‌شدن پشته → `api.hide`.
-- **گروه‌بندی بر اساس فرستنده:** چند پیام از یک شماره در یک کارت جمع می‌شوند («N پیام جدید»، آخرین متن به‌عنوان preview، تایمر ری‌ست). منطق گروه‌بندی داخل JS در `notify.html` است.
-- **اکشن‌ها:** کلیک روی کارت → `pywebview.api.open_chat(number)` → `Notifier.open_chat` پنجره‌ی اصلی را show/foreground و `window.openChatFromNotif(number)` (در `app.js`) را صدا می‌زند که در صورت لزوم از سرچ خارج و `openThread(number)` را باز می‌کند. دکمه‌ی ✕ فقط همان کارت را می‌بندد. auto-dismiss طبق `notify_duration`.
-- **آواتار/تم:** همان `colorFor`/`initial` و متغیرهای CSS تم؛ تم فعلی از `ui_state["theme"]` در payload می‌رود.
-- **جلوگیری از دزدیدن فوکوس/تسک‌بار:** `style_notify_window` روی hwnd پنجره‌ی نوتیف `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` ست می‌کند (پنهان از taskbar و alt-tab، بدون فعال‌سازی هنگام show).
-- **تنظیمات:** `notify_custom` (پیش‌فرض true) و `notify_duration` (پیش‌فرض ۶ث) در `config.py` و در مدال تنظیمات رابط. با اشتراک همان dict کانفیگ بین سرور و Notifier، تغییرات بدون restart اعمال می‌شوند.
+- **مسیر رخداد:** `poller → on_new(messages)` در `app.py`. برای هر پیام (پس از فیلترهای `should_suppress`/`is_muted`/`is_blocked`) `notifier.push(number, name, text, ts, unread)` صدا می‌شود؛ `unread` از `store.unread_count_for(number)` می‌آید. اگر custom در دسترس نبود، fallback به `notify()` (toast ویندوز). صدا فقط یک‌بار.
+- **پنجره‌ی «parked» (کلید رفعِ flicker):** پنجره‌ی نوتیف از لحظه‌ی لود **نمایش‌داده‌شده ولی خارج از صفحه** پارک می‌شود (`prime()` → move به `PARK_X=-32000` سپس `show()`). چون shown است، WebView2 فریز نمی‌شود و تایمرها/rAF کار می‌کنند؛ دیگر show/hide مکرر نداریم. نوتیف = فقط move به گوشه؛ بسته‌شدن = move به پارک (`hide()`), نه واقعاً hide. `_setup`/`style_notify_window` **قبل از** `prime` اجرا می‌شود.
+- **`notifier.py`:** `push` با `evaluate_js("window.pushNotif({...})")` کارت را می‌فرستد. صفحه ارتفاع/عرض CSS خود را با `pywebview.api.resize(w,h)` گزارش می‌دهد؛ `Notifier.place` گوشه را با `_corner` حساب و پنجره را resize/move می‌کند.
+- **هندسه/DPI (مهم):** مدل «مختصات منطقیِ pywebview» است: اندازه با واحد **logical** داده می‌شود (بدون ضرب در scale)، و work area فیزیکیِ `SPI_GETWORKAREA` **تقسیم بر scale** می‌شود. فقط region گوشه‌های گرد با پیکسل **فیزیکی** است (`_round_corners` → `SetWindowRgn`). این نسخه روی نمایشگر مقیاس‌دار تست و درست شد.
+- **taskbar auto-hide:** برای «پایین‌راست»، اگر تسک‌بار پایین و auto-hide باشد (`_taskbar_info` با `SHAppBarMessage`)، ارتفاع تسک‌بار به فاصله اضافه می‌شود تا نوتیف روی ناحیه‌ی ظاهرشدنش نیفتد. `BOTTOM_GAP=26`.
+- **گروه‌بندی + شمارش خوانده‌نشده:** چند پیام از یک شماره در یک کارت («N پیام خوانده‌نشده» از `unread` سرور، نه شمارش جلسه)، آخرین متن preview، ری‌ست تایمر. منطق در JS داخل `notify.html`.
+- **اکشن‌ها:** کلیک → `pywebview.api.open_chat(number)` → `Notifier.open_chat` پنجره‌ی اصلی را foreground و `window.openChatFromNotif(number)` (در `app.js`) را صدا می‌زند. دکمه‌ی ✕ فقط همان کارت. auto-dismiss طبق `notify_duration`.
+- **آواتار/تم/accent:** همان `colorFor`/`initial`؛ تم و رنگ accent از `ui_state` (که با `POST /api/theme` از `applyTheme`/`applyAccent` سینک می‌شوند) در payload می‌روند، پس بَجِ شمارنده هم‌رنگِ accent کاربر است.
+- **پنهان از Alt+Tab/taskbar:** `style_notify_window` روی hwnd `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` ست و `WS_EX_APPWINDOW` را پاک می‌کند، با `SetWindowPos(FRAMECHANGED)`، **قبل از** اولین نمایش.
+- **ظاهر:** کل پنجره با رنگ پنل تم پر می‌شود و گوشه‌ها با region گرد می‌شوند (شفافیت روی ویندوز/EdgeChromium پشتیبانی نمی‌شد). `min_size=(120,1)` تا نوار تیره زیر کارت نماند.
+- **تنظیمات نوتیف:** `notify_custom` (true)، `notify_duration` (۶)، `notify_position` (`top-right`/`bottom-right`) در `config.py` و مدال تنظیمات (رادیو + numrow). اشتراک همان dict کانفیگ بین سرور و Notifier → اعمال بدون restart.
 
-**نکات باز / برای تست روی ویندوز:**
+**نکات باز:**
 
-- هندسه‌ی پنجره روی مانیتور چندگانه/مقیاس DPI بالا فقط روی مانیتور اصلی و با مدل «مختصات فیزیکی WinForms» تنظیم شده. اگر روی دستگاه هدف کارت کمی جابه‌جا/کوچک‌بزرگ بود، تنها نقطه‌ی تیون `Notifier.place` و `_dpi_scale` در `notifier.py` است. (روی لینوکس قابل‌تست نیست؛ لایه‌ی سرور/JS تست شده.)
-- گزارش تحویل واقعی هنوز نیست، پس نوتیفِ «تحویل شد» همچنان ممکن نیست.
-- ایده‌های بعدی در صورت نیاز: دکمه‌ی Reply سریع درون کارت، انتخاب گوشه‌ی نمایش، صدای سفارشی.
+- گزارش تحویل واقعی هنوز نیست، پس نوتیفِ «تحویل شد» ممکن نیست.
+- هندسه فقط روی مانیتور اصلی محاسبه می‌شود (multi-monitor تیون نشده).
+- ایده‌های بعدی: دکمه‌ی Reply سریع درون کارت، صدای سفارشی.
 
 ---
 
-## ۱۰. برای شروع چت جدید
+## ۱۰. تست و ساخت
 
-فقط این پیام را بفرست تا هماهنگ شروع کنیم:
+```
+set USE_MOCK=true & uv run python app.py    اجرا با مودم شبیه‌سازی‌شده
+uv run pytest tests/                          ۵۱ تست قراردادی
+build.bat 1.7.0                               ساخت exe
+```
 
-> «پروژه MessageBit. فایل HANDOFF.md را بخوان (نسخه‌ی فعلی 1.6.1، Vanilla JS + FastAPI + pywebview، ساخت با uv). می‌خواهیم روی نوتیفیکیشن کار کنیم — بخش ۹ سند را ببین. [اینجا بگو دقیقاً چه رفتاری از نوتیف می‌خواهی: toast ویندوز بهتر، یا نوتیف سفارشیِ گوشه‌ی صفحه به سبک تلگرام]»
+نکته‌ی توسعه: چون استاتیک‌ها `no-store` و آدرس‌شان `?v=` یکتا دارند، تغییر CSS/JS در هر اجرا تازه لود می‌شود (کشِ کهنه‌ی WebView حذف شد).
+
+---
+
+## ۱۱. تمرکز بعدی — بازآرایی/ریفکتور کل کد
+
+هدف: مرور و بهبود ساختار برای clean-code، best practice، design pattern، performance و refactoring؛ بدون تغییر رفتار کاربرِ نهایی. نقاط شروع پیشنهادی (نه تجویز قطعی — در چت جدید بررسی و اولویت‌بندی شود):
+
+- **`ui/static/app.js` (~۱۴۵۰ خط، تک‌فایل، پر از global):** بزرگ‌ترین کاندید. متغیرهای عمومی (active, view, searchState, sel*, cal*, readObserver, …) پراکنده‌اند. پیشنهاد: تفکیک ماژول‌ها (conversations، thread/read، search، folders، calendar، settings، notify-bridge، presence) و کپسوله‌کردن stateها. چون بیلد فریم‌ورک ندارد و فایل تکی سرو می‌شود، باید بدون build-step هم قابل‌نگه‌داری بماند (مثلاً چند فایل استاتیک + importهای ماژول ES، یا IIFEهای جدا).
+- **`app.py`:** منطق ویندوزیِ ctypes (hwnd، DPI، titlebar، taskbar، mutex، single-instance) زیاد است و کنار bootstrap قرار دارد؛ کاندید انتقال به یک ماژول `winutil`/`platform_win`. چرخه‌ی ساخت پنجره‌ها/notifier/tray هم قابل مرتب‌سازی است.
+- **globalهای پایتون/تکرار:** ساختار RECT در چند جا تعریف شده (`app.py`, `notifier.py`) — یکجا کردن. ثابت‌های عددی WS_EX_*/SWP_*/DWM attr به‌صورت نام‌دار.
+- **`service/store.py`:** بازبینی کوئری‌ها (مثلاً `conversations()` کل جدول را می‌خواند و در پایتون گروه می‌کند — امکان بهینه‌سازی SQL/ایندکس)، یک‌دست‌کردن الگوی `with self.lock`.
+- **قرارداد لایه‌ها:** الان `on_new`/context در `app.py` منطق تصمیم نوتیف را دارد؛ بررسی انتقال به لایه‌ی service. تزریق وابستگی به‌جای دسترسی مستقیم به globalها.
+- **تست‌ها:** فقط core پوشش دارد (۵۱ تست). افزودن تست برای store (read/unread/dedupe) و شاید یک لایه‌ی تست سبک برای endpointها.
+- **پیشنهاد باز قبلی:** افزودن `LICENSE`.
+
+هشدار: هر ریفکتوری باید تست‌ها را سبز نگه دارد و رفتار UI را عوض نکند؛ ترجیحاً قدم‌به‌قدم و قابل‌بازبینی.
+
+---
+
+## ۱۲. برای شروع چت جدید
+
+یک چت تازه باز کن و این پیام را بفرست:
+
+> «پروژه MessageBit. فایل `HANDOFF.md` را بخوان (Vanilla JS + FastAPI + pywebview، ساخت با uv، نسخه‌ی کد 1.6.1 و نوتیفیکیشن سفارشی کامل‌شده). می‌خواهیم یک پاس **ریفکتور/بهینگی** روی کل کد بزنیم — بخش ۱۱ سند را ببین. اول کل ساختار را بررسی کن و یک نقشه‌ی اولویت‌بندی‌شده‌ی ریفکتور بده (بدون تغییر رفتار، تست‌ها سبز بمانند)، بعد قدم‌به‌قدم پیش برو. از کجا شروع کنیم را با هم تصمیم بگیریم.»
+
+نکته: قبل از هر تغییر، `uv run pytest tests/` را بگیر تا خط پایه سبز باشد، و بعد از هر قدم دوباره.

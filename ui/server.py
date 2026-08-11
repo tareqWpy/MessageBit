@@ -20,6 +20,9 @@ def assets_base():
     return getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+_ASSET_VER = "{}-{}".format(APP_VERSION, int(time.time()))
+
+
 def _render_template(name, token):
     path = os.path.join(assets_base(), "ui", "templates", name)
     with open(path, "r", encoding="utf-8") as handle:
@@ -28,6 +31,7 @@ def _render_template(name, token):
         html.replace("__TOKEN__", token)
         .replace("__APP_NAME__", APP_NAME)
         .replace("__VERSION__", APP_VERSION)
+        .replace("__ASSETVER__", _ASSET_VER)
     )
 
 
@@ -94,7 +98,7 @@ def create_app(ctx):
         path = os.path.join(assets_base(), "ui", "static", safe)
         if os.path.exists(path):
             return FileResponse(path, media_type=STATIC_TYPES[ext],
-                                headers={"Cache-Control": "no-cache"})
+                                headers={"Cache-Control": "no-store"})
         return JSONResponse({"error": "not found"}, status_code=404)
 
     @app.get("/fonts/{name}")
@@ -211,6 +215,12 @@ def create_app(ctx):
         data = await request.json()
         store.mark_read(data.get("number", ""))
         return {"ok": True}
+
+    @app.post("/api/messages/read")
+    async def messages_read(request: Request):
+        data = await request.json()
+        store.mark_read_ids(data.get("ids") or [])
+        return {"ok": True, "unread": store.unread_count()}
 
     @app.post("/api/message/delete")
     async def message_delete(request: Request):

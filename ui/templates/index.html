@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__APP_NAME__</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=__ASSETVER__">
 </head>
 <body>
 <div class="app">
@@ -79,8 +79,8 @@
       <input type="number" id="s_notifdur" min="2" max="30"></div>
     <div class="field"><label>محل نمایش نوتیف</label>
       <div class="radio-row">
-        <label class="radio-opt"><input type="radio" name="notifpos" value="top-right"><span class="dot"></span><span>بالا سمت راست</span></label>
-        <label class="radio-opt"><input type="radio" name="notifpos" value="bottom-right"><span class="dot"></span><span>پایین سمت راست</span></label>
+        <label class="radio-opt"><input type="radio" name="notifpos" value="top-right"><span class="dot"></span><span>بالا راست</span></label>
+        <label class="radio-opt"><input type="radio" name="notifpos" value="bottom-right"><span class="dot"></span><span>پایین راست</span></label>
       </div></div>
     <div class="field rowf"><label>نمایش تب «همه چت‌ها»</label>
       <label class="switch"><input type="checkbox" id="s_showall"><span class="slider"></span></label></div>
@@ -175,6 +175,6 @@
 <div class="toast" id="toast"></div>
 
 <script>window.MB={token:"__TOKEN__",appName:"__APP_NAME__",version:"__VERSION__"};</script>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=__ASSETVER__"></script>
 </body>
 </html>

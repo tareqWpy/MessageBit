@@ -4,6 +4,7 @@ let active=null,composing=false,view="messages";
 let convSig="",threadSig="",threadNum=null,threadData=null;
 let ATTENDING=true,menuOpen=false,REFRESH_MS=4000;
 let hasUnread=false,unreadCount=0;
+let readObserver=null;const pendingRead=new Set();let readTimer=null;
 let selMode=null;
 let selChats=new Set(),selMsgs=new Set();
 let lastConvs=[],convByNum={};
@@ -518,12 +519,16 @@ function persistPinOrder(){
 }
 
 function openRowMenu(x,y,c){
-  const items=[
+  const items=c.blocked?[
+    {act:"select",icon:SVG.select,label:"انتخاب کردن"},
+    {act:"block",icon:SVG.unblock,label:"رفع مسدودی"},
+    {act:"del",icon:SVG.trash,label:"حذف گفتگو",danger:true}
+  ]:[
     {act:"select",icon:SVG.select,label:"انتخاب کردن"},
     {act:"pin",icon:SVG.pin,label:c.pinned?"برداشتن سنجاق":"سنجاق کردن"},
     {act:"mute",icon:c.muted?SVG.bell:SVG.mute,label:c.muted?"باصدا کردن":"بی‌صدا کردن"},
     {act:"folder",icon:SVG.folder,label:"افزودن به پوشه"},
-    {act:"block",icon:c.blocked?SVG.unblock:SVG.block,label:c.blocked?"رفع مسدودی":"مسدود کردن"},
+    {act:"block",icon:SVG.block,label:"مسدود کردن"},
     {act:"del",icon:SVG.trash,label:"حذف گفتگو",danger:true}
   ];
   popMenu(x,y,items,(act)=>rowAction(act,c));
@@ -882,9 +887,10 @@ function buildThread(data,force){
       if(unreadCount===0){sepEl=document.createElement("div");sepEl.className="unread-sep";t.appendChild(sepEl);}
       unreadCount++;
     }
+    const isUnread=!filtering&&m.direction==="in"&&!m.read;
     const b=document.createElement("div");
     b.className="bubble "+(m.direction==="in"?"in":"out");
-    if(m.id){b.dataset.id=m.id;if(!force&&!chatChanged&&!filtering&&!prevThreadIds.has(m.id))b.classList.add("msg-fresh");}
+    if(m.id){b.dataset.id=m.id;if(isUnread)b.dataset.unread="1";if(!force&&!chatChanged&&!filtering&&!prevThreadIds.has(m.id))b.classList.add("msg-fresh");}
     const time=(m.ts||"").split(" ")[1]||"";
     const mark=m.direction==="out"?tick(m.status):"";
     b.innerHTML="<div>"+hlText(m.content)+'</div><div class="meta">'+esc(time)+mark+'</div><span class="bub-check">✓</span>';
@@ -896,6 +902,7 @@ function buildThread(data,force){
   if(sepEl)sepEl.textContent=unreadCount+" پیام خوانده‌نشده";
   hasUnread=!filtering&&unreadCount>0;
   prevThreadIds=new Set(data.messages.map(m=>m.id).filter(Boolean));
+  observeUnread(t);
   applyMsgSelection();
   let jumped=false;
   if(jumpMsgId){
@@ -938,6 +945,42 @@ function updatePill(){
   const atBottom=t.scrollTop+t.clientHeight>=t.scrollHeight-4;
   if(hasUnread&&!atBottom){p.textContent=unreadCount+" پیام خوانده‌نشده ↓";p.classList.add("show");}
   else p.classList.remove("show");
+}
+
+function observeUnread(t){
+  if(readObserver)readObserver.disconnect();
+  const targets=t.querySelectorAll('.bubble.in[data-unread="1"]');
+  if(!targets.length){readObserver=null;return;}
+  readObserver=new IntersectionObserver((ents)=>{
+    let hit=false;
+    ents.forEach(en=>{
+      if(en.isIntersecting&&en.target.dataset.id){
+        pendingRead.add(en.target.dataset.id);
+        en.target.removeAttribute("data-unread");
+        readObserver.unobserve(en.target);
+        hit=true;
+      }
+    });
+    if(hit)scheduleReadFlush();
+  },{root:t,threshold:0.6});
+  targets.forEach(b=>readObserver.observe(b));
+}
+
+function scheduleReadFlush(){
+  if(readTimer)clearTimeout(readTimer);
+  readTimer=setTimeout(flushRead,350);
+}
+
+function flushRead(){
+  if(!pendingRead.size)return;
+  const ids=[...pendingRead];pendingRead.clear();
+  unreadCount=Math.max(0,unreadCount-ids.length);
+  hasUnread=unreadCount>0;
+  const sep=document.querySelector("#thread .unread-sep");
+  if(sep)sep.textContent=unreadCount+" پیام خوانده‌نشده";
+  if(!hasUnread&&sep)sep.remove();
+  updatePill();
+  post("/api/messages/read",{ids:ids}).then(()=>{convSig="";loadConvs();loadStatus();});
 }
 
 function checkSeen(){

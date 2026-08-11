@@ -232,10 +232,24 @@ def style_notify_window(notifier):
         gwl_exstyle = -20
         ws_ex_toolwindow = 0x00000080
         ws_ex_noactivate = 0x08000000
+        ws_ex_appwindow = 0x00040000
         current = user32.GetWindowLongW(hwnd, gwl_exstyle)
-        user32.SetWindowLongW(hwnd, gwl_exstyle, current | ws_ex_toolwindow | ws_ex_noactivate)
+        new_style = (current | ws_ex_toolwindow | ws_ex_noactivate) & ~ws_ex_appwindow
+        user32.SetWindowLongW(hwnd, gwl_exstyle, new_style)
+        try:
+            swp = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, swp)
+        except Exception:
+            pass
         notifier.set_hwnd(hwnd)
         log.info("notify window styled")
+        for _ in range(100):
+            if notifier._loaded:
+                break
+            time.sleep(0.1)
+        notifier.prime()
+        notifier.ready = True
+        log.info("notify window primed")
     except Exception:
         log.warning("notify window styling failed", exc_info=True)
 
@@ -318,9 +332,10 @@ def build_context():
             name = contacts.get(number, number) or "ناشناس"
             body = message.get("content", "")
             log.info("notifying new message from %s", name)
+            unread = store.unread_count_for(number)
             delivered = False
             try:
-                delivered = notifier.push(number, name, body[:200], message.get("ts"))
+                delivered = notifier.push(number, name, body[:200], message.get("ts"), unread)
             except Exception:
                 log.warning("custom notify failed", exc_info=True)
                 delivered = False
@@ -481,7 +496,7 @@ def main():
             try:
                 notify_window = webview.create_window(
                     NOTIFY_WINDOW_TITLE, url + "/notify",
-                    width=360, height=88, min_size=(120, 1),
+                    width=360, height=88, x=-32000, y=0, min_size=(120, 1),
                     frameless=True, on_top=True, hidden=True, resizable=False,
                     background_color="#1f2c34", js_api=NotifyApi(notifier),
                 )
@@ -489,18 +504,13 @@ def main():
                 notifier.set_main(window, open_window)
 
                 def _on_notify_loaded():
-                    notifier.ready = True
-                    try:
-                        notify_window.hide()
-                    except Exception:
-                        pass
-                    notifier._visible = False
-                    log.info("notify window ready")
+                    notifier._loaded = True
+                    log.info("notify page loaded")
 
                 try:
                     notify_window.events.loaded += _on_notify_loaded
                 except Exception:
-                    notifier.ready = True
+                    notifier._loaded = True
                 threading.Thread(
                     target=lambda: style_notify_window(notifier), daemon=True
                 ).start()

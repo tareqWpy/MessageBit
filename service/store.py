@@ -510,10 +510,30 @@ class Store:
             )
             self.conn.commit()
 
+    def mark_read_ids(self, ids):
+        ids = [str(i) for i in (ids or []) if i]
+        if not ids:
+            return
+        with self.lock:
+            placeholders = ",".join("?" for _ in ids)
+            self.conn.execute(
+                "UPDATE messages SET read=1 WHERE direction='in' AND id IN (%s)" % placeholders,
+                ids,
+            )
+            self.conn.commit()
+
     def unread_count(self):
         row = self.conn.execute(
             "SELECT COUNT(*) AS c FROM messages WHERE direction='in' AND read=0 AND deleted=0 "
             "AND number NOT IN (SELECT number FROM convmeta WHERE blocked=1)"
+        ).fetchone()
+        return row["c"] if row else 0
+
+    def unread_count_for(self, number):
+        row = self.conn.execute(
+            "SELECT COUNT(*) AS c FROM messages "
+            "WHERE direction='in' AND read=0 AND deleted=0 AND number=?",
+            (number,),
         ).fetchone()
         return row["c"] if row else 0
 
