@@ -9,6 +9,7 @@ import webbrowser
 import uvicorn
 
 import config as appconfig
+import winutil
 from core.protocol import Modem
 from core.mock import MockModem
 from service.store import Store
@@ -21,6 +22,7 @@ from version import APP_NAME, APP_VERSION
 
 
 NOTIFY_WINDOW_TITLE = "MessageBitNotify"
+MUTEX_NAME = "MessageBit_SingleInstance"
 
 
 log = logging.getLogger("messagebit.app")
@@ -32,167 +34,12 @@ def resource_path(rel):
     return os.path.join(base, rel)
 
 
-_mutex_handle = None
-
-
-def acquire_single_instance():
-    if not sys.platform.startswith("win"):
-        return True
-    import ctypes
-
-    global _mutex_handle
-    _mutex_handle = ctypes.windll.kernel32.CreateMutexW(None, False, "MessageBit_SingleInstance")
-    if ctypes.windll.kernel32.GetLastError() == 183:
-        return False
-    return True
-
-
-def activate_existing():
-    if not sys.platform.startswith("win"):
-        return
-    try:
-        import ctypes
-
-        hwnd = ctypes.windll.user32.FindWindowW(None, WINDOW_TITLE)
-        if hwnd:
-            ctypes.windll.user32.ShowWindow(hwnd, 9)
-            ctypes.windll.user32.SetForegroundWindow(hwnd)
-    except Exception:
-        pass
-
-
-_own_hwnd = None
-
-
-def _get_own_hwnd():
-    global _own_hwnd
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = ctypes.windll.user32
-    user32.IsWindow.argtypes = [wintypes.HWND]
-    user32.IsWindow.restype = wintypes.BOOL
-    if _own_hwnd and user32.IsWindow(_own_hwnd):
-        return _own_hwnd
-
-    pid = ctypes.windll.kernel32.GetCurrentProcessId()
-    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    user32.IsWindowVisible.argtypes = [wintypes.HWND]
-    user32.IsWindowVisible.restype = wintypes.BOOL
-    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-    user32.GetWindowTextLengthW.restype = ctypes.c_int
-    found = []
-
-    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-
-    def _cb(hwnd, _lparam):
-        wpid = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
-        length = user32.GetWindowTextLengthW(hwnd)
-        if wpid.value == pid and user32.IsWindowVisible(hwnd) and length > 0:
-            buf = ctypes.create_unicode_buffer(length + 1)
-            user32.GetWindowTextW(hwnd, buf, length + 1)
-            if buf.value != NOTIFY_WINDOW_TITLE:
-                found.append(hwnd)
-        return True
-
-    user32.EnumWindows(WNDENUMPROC(_cb), 0)
-    _own_hwnd = found[0] if found else None
-    return _own_hwnd
-
-
-def win_probe():
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
-        kernel32.GetTickCount.restype = wintypes.DWORD
-
-        class LASTINPUTINFO(ctypes.Structure):
-            _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
-
-        info = LASTINPUTINFO()
-        info.cbSize = ctypes.sizeof(info)
-        user32.GetLastInputInfo(ctypes.byref(info))
-        idle_seconds = max(0.0, (int(kernel32.GetTickCount()) - int(info.dwTime)) / 1000.0)
-
-        hwnd = _get_own_hwnd()
-        if not hwnd:
-            return None, idle_seconds
-        user32.GetForegroundWindow.restype = wintypes.HWND
-        user32.IsIconic.restype = wintypes.BOOL
-        user32.IsIconic.argtypes = [wintypes.HWND]
-        fg = user32.GetForegroundWindow()
-        is_min = bool(user32.IsIconic(hwnd))
-        focused = bool(fg) and int(hwnd) == int(fg) and not is_min
-        return focused, idle_seconds
-    except Exception:
-        log.warning("win_probe failed", exc_info=True)
-        return None, None
-
-
-def _titlebar_colors(theme):
-    if theme == "light":
-        return ctypes_int(0), ctypes_int(0x00F7F5F4), ctypes_int(0x00211B11), ctypes_int(0x00EDE9E6)
-    return ctypes_int(1), ctypes_int(0x00342C1F), ctypes_int(0x00EFEDE9), ctypes_int(0x003A3022)
-
-
-def ctypes_int(value):
-    import ctypes
-
-    return ctypes.c_int(value)
-
-
-def _apply_titlebar_attrs(hwnd, theme):
-    import ctypes
-
-    dwm = ctypes.windll.dwmapi
-    dark, caption, text, border = _titlebar_colors(theme)
-    for attr, val in ((20, dark), (35, caption), (36, text), (34, border)):
-        try:
-            dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), 4)
-        except Exception:
-            pass
-
-
-def apply_app_mode(theme):
-    if not sys.platform.startswith("win"):
-        return
-    try:
-        import ctypes
-
-        uxtheme = ctypes.windll.uxtheme
-        set_mode = uxtheme[135]
-        set_mode.argtypes = [ctypes.c_int]
-        set_mode.restype = ctypes.c_int
-        set_mode(2 if theme != "light" else 3)
-        uxtheme[136]()
-    except Exception:
-        log.warning("app mode set failed", exc_info=True)
-
-
-def apply_native_theme(theme):
-    if not sys.platform.startswith("win"):
-        return
-    import ctypes
-
-    apply_app_mode(theme)
-    hwnd = ctypes.windll.user32.FindWindowW(None, WINDOW_TITLE)
-    if hwnd:
-        _apply_titlebar_attrs(hwnd, theme)
-
-
 def style_titlebar(ui_state):
     if not sys.platform.startswith("win"):
         return
-    import ctypes
-
-    user32 = ctypes.windll.user32
     hwnd = 0
     for _ in range(60):
-        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        hwnd = winutil.find_window(WINDOW_TITLE)
         if hwnd:
             break
         time.sleep(0.1)
@@ -200,9 +47,9 @@ def style_titlebar(ui_state):
         log.warning("titlebar: window not found")
         return
     theme = ui_state.get("theme") or "dark"
-    apply_app_mode(theme)
+    winutil.apply_app_mode(theme)
     for _ in range(12):
-        _apply_titlebar_attrs(hwnd, ui_state.get("theme") or "dark")
+        winutil.apply_titlebar_attrs(hwnd, ui_state.get("theme") or "dark")
         time.sleep(0.4)
     log.info("titlebar styled (%s)", ui_state.get("theme") or "dark")
 
@@ -211,36 +58,16 @@ def style_notify_window(notifier):
     if not sys.platform.startswith("win"):
         return
     try:
-        import ctypes
-        from ctypes import wintypes
-
-        user32 = ctypes.windll.user32
-        user32.GetWindowLongW.restype = ctypes.c_long
-        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
-        user32.SetWindowLongW.restype = ctypes.c_long
-        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
-
         hwnd = 0
         for _ in range(80):
-            hwnd = user32.FindWindowW(None, NOTIFY_WINDOW_TITLE)
+            hwnd = winutil.find_window(NOTIFY_WINDOW_TITLE)
             if hwnd:
                 break
             time.sleep(0.1)
         if not hwnd:
             log.warning("notify window not found for styling")
             return
-        gwl_exstyle = -20
-        ws_ex_toolwindow = 0x00000080
-        ws_ex_noactivate = 0x08000000
-        ws_ex_appwindow = 0x00040000
-        current = user32.GetWindowLongW(hwnd, gwl_exstyle)
-        new_style = (current | ws_ex_toolwindow | ws_ex_noactivate) & ~ws_ex_appwindow
-        user32.SetWindowLongW(hwnd, gwl_exstyle, new_style)
-        try:
-            swp = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
-            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, swp)
-        except Exception:
-            pass
+        winutil.set_tool_window_style(hwnd)
         notifier.set_hwnd(hwnd)
         log.info("notify window styled")
         for _ in range(100):
@@ -288,7 +115,7 @@ def build_context():
 
     def probe():
         if sys.platform.startswith("win"):
-            focused_win, idle_win = win_probe()
+            focused_win, idle_win = winutil.win_probe(NOTIFY_WINDOW_TITLE)
             idle_seconds = idle_win if idle_win is not None \
                 else max(0.0, time.time() - ui_state.get("last_activity", 0))
             if focused_win is None:
@@ -392,8 +219,8 @@ def make_tray(on_open, on_quit):
 
 def main():
     setup_logging()
-    if not acquire_single_instance():
-        activate_existing()
+    if not winutil.acquire_single_instance(MUTEX_NAME):
+        winutil.activate_existing(WINDOW_TITLE)
         return
     ctx = build_context()
     cfg = ctx["config"]
@@ -439,16 +266,7 @@ def main():
         threading.Timer(1.5, lambda: os._exit(0)).start()
 
     def foreground_window():
-        if not sys.platform.startswith("win"):
-            return
-        try:
-            import ctypes
-
-            hwnd = _get_own_hwnd()
-            if hwnd:
-                ctypes.windll.user32.SetForegroundWindow(hwnd)
-        except Exception:
-            pass
+        winutil.foreground(winutil.get_own_hwnd(NOTIFY_WINDOW_TITLE))
 
     def open_window():
         ui_state["hidden"] = False
@@ -541,7 +359,7 @@ def main():
                 pass
         if icon is not None:
             icon.run_detached()
-        ui_state["apply_theme"] = apply_native_theme
+        ui_state["apply_theme"] = lambda theme: winutil.apply_native_theme(theme, WINDOW_TITLE)
         threading.Thread(target=lambda: style_titlebar(ui_state), daemon=True).start()
         try:
             webview.start(gui="edgechromium")

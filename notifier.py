@@ -2,86 +2,14 @@ import json
 import logging
 import sys
 
+import winutil
+
 log = logging.getLogger("messagebit.notifier")
 
 CARD_MARGIN = 14
 BOTTOM_GAP = 26
 PARK_X = -32000
 PARK_Y = 0
-
-
-def _rect_work_area():
-    import ctypes
-    from ctypes import wintypes
-
-    class RECT(ctypes.Structure):
-        _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
-                    ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
-
-    rect = RECT()
-    ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
-    return rect
-
-
-def _taskbar_info():
-    import ctypes
-    from ctypes import wintypes
-
-    class RECT(ctypes.Structure):
-        _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
-                    ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
-
-    class APPBARDATA(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND),
-                    ("uCallbackMessage", wintypes.UINT), ("uEdge", wintypes.UINT),
-                    ("rc", RECT), ("lParam", wintypes.LPARAM)]
-
-    shell = ctypes.windll.shell32
-    state = APPBARDATA()
-    state.cbSize = ctypes.sizeof(state)
-    flags = int(shell.SHAppBarMessage(4, ctypes.byref(state)))
-    pos = APPBARDATA()
-    pos.cbSize = ctypes.sizeof(pos)
-    shell.SHAppBarMessage(5, ctypes.byref(pos))
-    return {
-        "autohide": bool(flags & 1),
-        "edge": int(pos.uEdge),
-        "height": int(pos.rc.bottom) - int(pos.rc.top),
-    }
-
-
-def _dpi_scale(hwnd=None):
-    try:
-        import ctypes
-
-        user32 = ctypes.windll.user32
-        dpi = 0
-        if hwnd:
-            try:
-                dpi = int(user32.GetDpiForWindow(hwnd))
-            except Exception:
-                dpi = 0
-        if not dpi:
-            try:
-                dpi = int(user32.GetDpiForSystem())
-            except Exception:
-                dpi = 0
-        if not dpi:
-            return 1.0
-        return max(0.5, dpi / 96.0)
-    except Exception:
-        return 1.0
-
-
-def _play_sound():
-    if not sys.platform.startswith("win"):
-        return
-    try:
-        import winsound
-
-        winsound.MessageBeep(winsound.MB_ICONASTERISK)
-    except Exception:
-        pass
 
 
 class Notifier:
@@ -133,7 +61,7 @@ class Notifier:
             return False
         log.info("custom notify pushed num=%s", payload["number"])
         if self.config.get("notify_sound", True):
-            _play_sound()
+            winutil.play_sound()
         return True
 
     def prime(self):
@@ -149,7 +77,7 @@ class Notifier:
             log.warning("prime failed", exc_info=True)
 
     def _corner(self, w_log, h_log, scale):
-        area = _rect_work_area()
+        area = winutil.work_area()
         right = int(area.right / scale)
         top = int(area.top / scale)
         bottom = int(area.bottom / scale)
@@ -157,8 +85,8 @@ class Notifier:
         if self.config.get("notify_position", "top-right") == "bottom-right":
             extra = 0
             try:
-                info = _taskbar_info()
-                if info and info["edge"] == 3 and info["autohide"]:
+                info = winutil.taskbar_info()
+                if info and info["edge"] == winutil.ABE_BOTTOM and info["autohide"]:
                     extra = int(max(0, info["height"] / scale))
             except Exception:
                 extra = 0
@@ -172,33 +100,20 @@ class Notifier:
         if window is None:
             return
         try:
-            scale = _dpi_scale(self.hwnd)
+            scale = winutil.dpi_scale(self.hwnd)
             w_log = max(1, int(round(width)))
             h_log = max(1, int(round(height)))
             x, y = self._corner(w_log, h_log, scale)
             window.resize(w_log, h_log)
             window.move(x, y)
-            self._round_corners(int(round(w_log * scale)), int(round(h_log * scale)), scale)
+            winutil.round_window_corners(
+                self.hwnd, int(round(w_log * scale)), int(round(h_log * scale)), scale)
             if not self._shown:
                 window.show()
                 self._shown = True
             self._visible = True
         except Exception:
             log.warning("place failed", exc_info=True)
-
-    def _round_corners(self, width, height, scale):
-        if not self.hwnd:
-            return
-        try:
-            import ctypes
-
-            radius = max(2, int(round(16 * scale)))
-            rgn = ctypes.windll.gdi32.CreateRoundRectRgn(
-                0, 0, int(width) + 1, int(height) + 1, radius, radius
-            )
-            ctypes.windll.user32.SetWindowRgn(self.hwnd, rgn, True)
-        except Exception:
-            log.warning("round corners failed", exc_info=True)
 
     def hide(self):
         self._visible = False
