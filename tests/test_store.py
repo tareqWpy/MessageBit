@@ -96,3 +96,61 @@ def test_delete_messages_tombstones_batch():
     store.delete_messages(ids)
     assert store.thread("0912") == []
     assert store.unread_count() == 1
+
+
+def test_conversations_ordered_by_recency():
+    store = _fresh()
+    store.add_received({"id": "A", "number": "0911", "content": "قدیمی",
+                        "ts": "t", "ts_epoch": 1700000000})
+    store.add_received({"id": "B", "number": "0912", "content": "میانه",
+                        "ts": "t", "ts_epoch": 1700000100})
+    store.add_received({"id": "C", "number": "0913", "content": "تازه",
+                        "ts": "t", "ts_epoch": 1700000200})
+    assert [c["number"] for c in store.conversations()] == ["0913", "0912", "0911"]
+
+
+def test_conversations_last_reflects_newest_outbound():
+    store = _fresh()
+    store.add_received({"id": "A", "number": "0912", "content": "ورودی",
+                        "ts": "t", "ts_epoch": 1700000000})
+    store.add_sent("0912", "پاسخ من", status="sent")
+    conv = store.conversations()[0]
+    assert conv["last"] == "پاسخ من"
+    assert conv["last_direction"] == "out"
+    assert conv["unread"] == 1
+
+
+def test_conversations_blocked_sorts_last_with_zero_unread():
+    store = _fresh()
+    store.add_received({"id": "A", "number": "0911", "content": "a",
+                        "ts": "t", "ts_epoch": 1700000200})
+    store.add_received({"id": "B", "number": "0912", "content": "b",
+                        "ts": "t", "ts_epoch": 1700000100})
+    store.set_blocked("0911", True)
+    convs = store.conversations()
+    assert [c["number"] for c in convs] == ["0912", "0911"]
+    assert convs[-1]["number"] == "0911" and convs[-1]["unread"] == 0
+
+
+def test_conversations_pinned_ordered_by_sort_order():
+    store = _fresh()
+    for i, num in enumerate(["0911", "0912", "0913"]):
+        store.add_received({"id": str(i), "number": num, "content": "x",
+                            "ts": "t", "ts_epoch": 1700000000 + i})
+    store.set_pinned("0912", True)
+    store.set_pinned("0913", True)
+    store.reorder_pins(["0912", "0913"])
+    convs = store.conversations()
+    assert [c["number"] for c in convs[:2]] == ["0912", "0913"]
+    assert convs[0]["pinned"] == 1
+
+
+def test_conversations_query_matches_content():
+    store = _fresh()
+    store.add_received({"id": "A", "number": "0911", "content": "قرار فردا",
+                        "ts": "t", "ts_epoch": 1700000000})
+    store.add_received({"id": "B", "number": "0912", "content": "سلام",
+                        "ts": "t", "ts_epoch": 1700000100})
+    assert [c["number"] for c in store.conversations("فردا")] == ["0911"]
+    store.add_contact("0912", "مریم")
+    assert [c["number"] for c in store.conversations("مریم")] == ["0912"]
