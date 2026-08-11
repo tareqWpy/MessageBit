@@ -2,11 +2,13 @@ import logging
 import os
 import sys
 import time
+from typing import Optional
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from pydantic import BaseModel
 
+import config as appconfig
 from core.protocol import ModemOffline, ModemError, to_intl
 from version import APP_NAME, APP_VERSION
 
@@ -14,6 +16,13 @@ from version import APP_NAME, APP_VERSION
 log = logging.getLogger("messagebit.server")
 
 STATIC_TYPES = {".js": "application/javascript", ".css": "text/css"}
+
+SETTINGS_READ_KEYS = [
+    "modem_ip", "modem_user", "poll_interval", "auto_delete", "keep_on_device",
+    "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound",
+    "notify_custom", "notify_duration", "notify_position",
+]
+SETTINGS_WRITE_KEYS = SETTINGS_READ_KEYS + ["modem_pass"]
 
 
 def assets_base():
@@ -51,6 +60,70 @@ class SendBody(BaseModel):
 class ContactBody(BaseModel):
     number: str
     name: str
+
+
+class NumberBody(BaseModel):
+    number: str = ""
+
+
+class PinBody(BaseModel):
+    number: str = ""
+    pinned: bool = False
+
+
+class MuteBody(BaseModel):
+    number: str = ""
+    muted: bool = False
+
+
+class BlockBody(BaseModel):
+    number: str = ""
+    blocked: bool = False
+
+
+class MessageIdBody(BaseModel):
+    id: str = ""
+
+
+class IdsBody(BaseModel):
+    ids: list = []
+
+
+class ReorderBody(BaseModel):
+    order: list = []
+
+
+class ActionBody(BaseModel):
+    numbers: list = []
+    action: str = ""
+
+
+class FolderCreateBody(BaseModel):
+    name: str = ""
+
+
+class FolderIdBody(BaseModel):
+    id: int
+
+
+class FolderRenameBody(BaseModel):
+    id: int
+    name: str = ""
+
+
+class FolderMemberBody(BaseModel):
+    id: int
+    number: str = ""
+
+
+class FolderEnableBody(BaseModel):
+    id: int
+    enabled: bool = False
+
+
+class ThemeBody(BaseModel):
+    theme: Optional[str] = None
+    accent: Optional[str] = None
 
 
 def create_app(ctx):
@@ -145,51 +218,43 @@ def create_app(ctx):
         return store.list_folders()
 
     @app.post("/api/folder/create")
-    async def folder_create(request: Request):
-        data = await request.json()
-        name = (data.get("name") or "").strip() or "پوشه"
+    def folder_create(body: FolderCreateBody):
+        name = (body.name or "").strip() or "پوشه"
         return {"id": store.create_folder(name)}
 
     @app.post("/api/folder/rename")
-    async def folder_rename(request: Request):
-        data = await request.json()
-        store.rename_folder(int(data.get("id")), (data.get("name") or "").strip() or "پوشه")
+    def folder_rename(body: FolderRenameBody):
+        store.rename_folder(body.id, (body.name or "").strip() or "پوشه")
         return {"ok": True}
 
     @app.post("/api/folder/delete")
-    async def folder_delete(request: Request):
-        data = await request.json()
-        store.delete_folder(int(data.get("id")))
+    def folder_delete(body: FolderIdBody):
+        store.delete_folder(body.id)
         return {"ok": True}
 
     @app.post("/api/folder/add")
-    async def folder_add(request: Request):
-        data = await request.json()
-        store.add_to_folder(int(data.get("id")), str(data.get("number", "")))
+    def folder_add(body: FolderMemberBody):
+        store.add_to_folder(body.id, str(body.number or ""))
         return {"ok": True}
 
     @app.post("/api/folder/remove")
-    async def folder_remove(request: Request):
-        data = await request.json()
-        store.remove_from_folder(int(data.get("id")), str(data.get("number", "")))
+    def folder_remove(body: FolderMemberBody):
+        store.remove_from_folder(body.id, str(body.number or ""))
         return {"ok": True}
 
     @app.post("/api/folder/enable")
-    async def folder_enable(request: Request):
-        data = await request.json()
-        store.set_folder_enabled(int(data.get("id")), bool(data.get("enabled")))
+    def folder_enable(body: FolderEnableBody):
+        store.set_folder_enabled(body.id, bool(body.enabled))
         return {"ok": True}
 
     @app.post("/api/folders/reorder")
-    async def folders_reorder(request: Request):
-        data = await request.json()
-        store.reorder_folders(data.get("order") or [])
+    def folders_reorder(body: ReorderBody):
+        store.reorder_folders(body.order or [])
         return {"ok": True}
 
     @app.post("/api/folders/delete")
-    async def folders_bulk_delete(request: Request):
-        data = await request.json()
-        store.delete_folders(data.get("ids") or [])
+    def folders_bulk_delete(body: IdsBody):
+        store.delete_folders(body.ids or [])
         return {"ok": True}
 
     @app.get("/api/folders/for")
@@ -211,24 +276,20 @@ def create_app(ctx):
         return {"number": number, "name": names.get(number, ""), "messages": messages}
 
     @app.post("/api/conversation/read")
-    async def conv_read(request: Request):
-        data = await request.json()
-        store.mark_read(data.get("number", ""))
+    def conv_read(body: NumberBody):
+        store.mark_read(body.number)
         return {"ok": True}
 
     @app.post("/api/messages/read")
-    async def messages_read(request: Request):
-        data = await request.json()
-        store.mark_read_ids(data.get("ids") or [])
+    def messages_read(body: IdsBody):
+        store.mark_read_ids(body.ids or [])
         return {"ok": True, "unread": store.unread_count()}
 
     @app.post("/api/message/delete")
-    async def message_delete(request: Request):
-        data = await request.json()
-        key = data.get("id", "")
-        if not key:
+    def message_delete(body: MessageIdBody):
+        if not body.id:
             return JSONResponse({"ok": False, "error": "empty"}, status_code=400)
-        store.delete_message(key)
+        store.delete_message(body.id)
         return {"ok": True}
 
     @app.post("/api/send")
@@ -256,41 +317,34 @@ def create_app(ctx):
         return {"ok": True, "number": number}
 
     @app.post("/api/conversation/pin")
-    async def conv_pin(request: Request):
-        data = await request.json()
-        store.set_pinned(data.get("number", ""), bool(data.get("pinned")))
+    def conv_pin(body: PinBody):
+        store.set_pinned(body.number, bool(body.pinned))
         return {"ok": True}
 
     @app.post("/api/conversation/mute")
-    async def conv_mute(request: Request):
-        data = await request.json()
-        store.set_muted(data.get("number", ""), bool(data.get("muted")))
+    def conv_mute(body: MuteBody):
+        store.set_muted(body.number, bool(body.muted))
         return {"ok": True}
 
     @app.post("/api/conversation/block")
-    async def conv_block(request: Request):
-        data = await request.json()
-        store.set_blocked(data.get("number", ""), bool(data.get("blocked")))
+    def conv_block(body: BlockBody):
+        store.set_blocked(body.number, bool(body.blocked))
         return {"ok": True}
 
     @app.post("/api/conversations/reorder")
-    async def conv_reorder(request: Request):
-        data = await request.json()
-        numbers = data.get("order") or []
-        store.reorder_pins([str(n) for n in numbers])
+    def conv_reorder(body: ReorderBody):
+        store.reorder_pins([str(n) for n in (body.order or [])])
         return {"ok": True}
 
     @app.post("/api/conversation/delete")
-    async def conv_delete(request: Request):
-        data = await request.json()
-        store.delete_conversation(data.get("number", ""))
+    def conv_delete(body: NumberBody):
+        store.delete_conversation(body.number)
         return {"ok": True}
 
     @app.post("/api/conversations/action")
-    async def conv_action(request: Request):
-        data = await request.json()
-        numbers = [str(n) for n in (data.get("numbers") or []) if n]
-        action = data.get("action", "")
+    def conv_action(body: ActionBody):
+        numbers = [str(n) for n in (body.numbers or []) if n]
+        action = body.action
         for number in numbers:
             if action == "delete":
                 store.delete_conversation(number)
@@ -305,9 +359,8 @@ def create_app(ctx):
         return {"ok": True, "count": len(numbers)}
 
     @app.post("/api/messages/delete")
-    async def messages_delete(request: Request):
-        data = await request.json()
-        ids = [str(i) for i in (data.get("ids") or []) if i]
+    def messages_delete(body: IdsBody):
+        ids = [str(i) for i in (body.ids or []) if i]
         store.delete_messages(ids)
         return {"ok": True, "count": len(ids)}
 
@@ -325,16 +378,13 @@ def create_app(ctx):
 
     @app.get("/api/settings")
     def get_settings():
-        keys = ["modem_ip", "modem_user", "poll_interval", "auto_delete", "keep_on_device", "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound", "notify_custom", "notify_duration", "notify_position"]
-        return {key: config.get(key) for key in keys}
+        return {key: config.get(key) for key in SETTINGS_READ_KEYS}
 
     @app.post("/api/settings")
     async def set_settings(request: Request):
-        import config as appconfig
-
         incoming = await request.json()
         merged = dict(config)
-        for key in ["modem_ip", "modem_user", "modem_pass", "poll_interval", "auto_delete", "keep_on_device", "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound", "notify_custom", "notify_duration", "notify_position"]:
+        for key in SETTINGS_WRITE_KEYS:
             if key in incoming and incoming[key] != "":
                 merged[key] = incoming[key]
         saved = appconfig.save(merged)
@@ -348,11 +398,10 @@ def create_app(ctx):
         return {"ok": True, "restart_required": "modem_ip" in incoming or "modem_pass" in incoming}
 
     @app.post("/api/theme")
-    async def set_theme(request: Request):
-        data = await request.json()
-        theme = "light" if str(data.get("theme")) == "light" else "dark"
+    def set_theme(body: ThemeBody):
+        theme = "light" if str(body.theme) == "light" else "dark"
         ui_state["theme"] = theme
-        accent = data.get("accent")
+        accent = body.accent
         if isinstance(accent, str) and accent.startswith("#") and len(accent) in (4, 7):
             ui_state["accent"] = accent
         apply = ui_state.get("apply_theme")

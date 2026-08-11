@@ -160,3 +160,14 @@ def test_settings_get_and_update(client):
 def test_theme_endpoint_records_state(client):
     r = client.post("/api/theme", json={"theme": "light", "accent": "#3b82f6"}, headers=AUTH)
     assert r.json() == {"ok": True}
+
+
+def test_malformed_body_is_rejected(client):
+    # missing required "id" -> pydantic validation error, not a 500
+    r = client.post("/api/folder/delete", json={}, headers=AUTH)
+    assert r.status_code == 422
+
+
+def test_message_delete_empty_id_returns_400(client):
+    r = client.post("/api/message/delete", json={"id": ""}, headers=AUTH)
+    assert r.status_code == 400
