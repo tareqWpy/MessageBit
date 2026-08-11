@@ -125,24 +125,63 @@ def win_probe():
         return None, None
 
 
-def style_titlebar():
+def _titlebar_colors(theme):
+    if theme == "light":
+        return ctypes_int(0), ctypes_int(0x00F7F5F4), ctypes_int(0x00211B11), ctypes_int(0x00EDE9E6)
+    return ctypes_int(1), ctypes_int(0x00342C1F), ctypes_int(0x00EFEDE9), ctypes_int(0x003A3022)
+
+
+def ctypes_int(value):
+    import ctypes
+
+    return ctypes.c_int(value)
+
+
+def _apply_titlebar_attrs(hwnd, theme):
+    import ctypes
+
+    dwm = ctypes.windll.dwmapi
+    dark, caption, text, border = _titlebar_colors(theme)
+    for attr, val in ((20, dark), (35, caption), (36, text), (34, border)):
+        try:
+            dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), 4)
+        except Exception:
+            pass
+
+
+def apply_app_mode(theme):
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+
+        uxtheme = ctypes.windll.uxtheme
+        set_mode = uxtheme[135]
+        set_mode.argtypes = [ctypes.c_int]
+        set_mode.restype = ctypes.c_int
+        set_mode(2 if theme != "light" else 3)
+        uxtheme[136]()
+    except Exception:
+        log.warning("app mode set failed", exc_info=True)
+
+
+def apply_native_theme(theme):
     if not sys.platform.startswith("win"):
         return
     import ctypes
 
-    dwm = ctypes.windll.dwmapi
+    apply_app_mode(theme)
+    hwnd = ctypes.windll.user32.FindWindowW(None, WINDOW_TITLE)
+    if hwnd:
+        _apply_titlebar_attrs(hwnd, theme)
+
+
+def style_titlebar(ui_state):
+    if not sys.platform.startswith("win"):
+        return
+    import ctypes
+
     user32 = ctypes.windll.user32
-    dark = ctypes.c_int(1)
-    color = ctypes.c_int(0x00342C1F)
-
-    def apply(hwnd):
-        try:
-            dwm.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), 4)
-            dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(color), 4)
-            dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(color), 4)
-        except Exception:
-            pass
-
     hwnd = 0
     for _ in range(60):
         hwnd = user32.FindWindowW(None, WINDOW_TITLE)
@@ -152,10 +191,12 @@ def style_titlebar():
     if not hwnd:
         log.warning("titlebar: window not found")
         return
+    theme = ui_state.get("theme") or "dark"
+    apply_app_mode(theme)
     for _ in range(12):
-        apply(hwnd)
+        _apply_titlebar_attrs(hwnd, ui_state.get("theme") or "dark")
         time.sleep(0.4)
-    log.info("titlebar styled")
+    log.info("titlebar styled (%s)", ui_state.get("theme") or "dark")
 
 
 def setup_logging():
@@ -408,7 +449,8 @@ def main():
                 pass
         if icon is not None:
             icon.run_detached()
-        threading.Thread(target=style_titlebar, daemon=True).start()
+        ui_state["apply_theme"] = apply_native_theme
+        threading.Thread(target=lambda: style_titlebar(ui_state), daemon=True).start()
         try:
             webview.start(gui="edgechromium")
         except Exception:

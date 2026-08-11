@@ -120,8 +120,70 @@ def create_app(ctx):
         return {"ok": True}
 
     @app.get("/api/conversations")
-    def conversations(q: str = ""):
-        return store.conversations(q)
+    def conversations(q: str = "", folder: int = None):
+        return store.conversations(q, folder=folder)
+
+    @app.get("/api/folders")
+    def folders_list():
+        return store.list_folders()
+
+    @app.post("/api/folder/create")
+    async def folder_create(request: Request):
+        data = await request.json()
+        name = (data.get("name") or "").strip() or "پوشه"
+        return {"id": store.create_folder(name)}
+
+    @app.post("/api/folder/rename")
+    async def folder_rename(request: Request):
+        data = await request.json()
+        store.rename_folder(int(data.get("id")), (data.get("name") or "").strip() or "پوشه")
+        return {"ok": True}
+
+    @app.post("/api/folder/delete")
+    async def folder_delete(request: Request):
+        data = await request.json()
+        store.delete_folder(int(data.get("id")))
+        return {"ok": True}
+
+    @app.post("/api/folder/add")
+    async def folder_add(request: Request):
+        data = await request.json()
+        store.add_to_folder(int(data.get("id")), str(data.get("number", "")))
+        return {"ok": True}
+
+    @app.post("/api/folder/remove")
+    async def folder_remove(request: Request):
+        data = await request.json()
+        store.remove_from_folder(int(data.get("id")), str(data.get("number", "")))
+        return {"ok": True}
+
+    @app.post("/api/folder/enable")
+    async def folder_enable(request: Request):
+        data = await request.json()
+        store.set_folder_enabled(int(data.get("id")), bool(data.get("enabled")))
+        return {"ok": True}
+
+    @app.post("/api/folders/reorder")
+    async def folders_reorder(request: Request):
+        data = await request.json()
+        store.reorder_folders(data.get("order") or [])
+        return {"ok": True}
+
+    @app.post("/api/folders/delete")
+    async def folders_bulk_delete(request: Request):
+        data = await request.json()
+        store.delete_folders(data.get("ids") or [])
+        return {"ok": True}
+
+    @app.get("/api/folders/for")
+    def folders_for(number: str = ""):
+        return store.folders_for(number)
+
+    @app.get("/api/search")
+    def search(q: str = "", after: float = None, before: float = None,
+               cursor: float = None, limit: int = 30):
+        limit = max(1, min(50, limit))
+        return store.search_messages(q, after=after, before=before, cursor=cursor, limit=limit)
 
     @app.get("/api/thread")
     def thread(number: str = "", seen: int = 0):
@@ -262,11 +324,17 @@ def create_app(ctx):
             poller.keep_sent_on_device = int(config["keep_sent_on_device"])
         return {"ok": True, "restart_required": "modem_ip" in incoming or "modem_pass" in incoming}
 
-    @app.get("/api/export")
-    def export():
-        return JSONResponse(
-            content=store.export_all(),
-            headers={"Content-Disposition": "attachment; filename=sms-export.json"},
-        )
+    @app.post("/api/theme")
+    async def set_theme(request: Request):
+        data = await request.json()
+        theme = "light" if str(data.get("theme")) == "light" else "dark"
+        ui_state["theme"] = theme
+        apply = ui_state.get("apply_theme")
+        if apply:
+            try:
+                apply(theme)
+            except Exception:
+                log.warning("apply_theme failed", exc_info=True)
+        return {"ok": True}
 
     return app

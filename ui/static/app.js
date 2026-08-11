@@ -9,9 +9,19 @@ let selChats=new Set(),selMsgs=new Set();
 let lastConvs=[],convByNum={};
 let dragEl=null,dragging=false;
 let selDrag=false,selDragState=true;
-let blockedView=false,chatQ="";
+let chatQ="",currentTab="all";
+let searchActive=false,searchQ="",searchConvs=[],msgResults=[];
+let searchCursor=null,searchLoading=false,searchDone=false;
+let dateFrom=null,dateTo=null,searchObserver=null,jumpMsgId=null,prevThreadIds=new Set();
 
 const SVG={
+  calendar:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 2v2H5a2 2 0 00-2 2v13a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2h-2V2h-2v2H9V2H7zM5 9h14v10H5V9zm2 2v2h2v-2H7zm4 0v2h2v-2h-2zm4 0v2h2v-2h-2z"/></svg>',
+  compose:'<svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M4 2h16a2 2 0 012 2v12a2 2 0 01-2 2H8l-5 4V4a2 2 0 012-2zm9 5h-2v3H8v2h3v3h2v-3h3v-2h-3V7z"/></svg>',
+  plus:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 5h-2v6H5v2h6v6h2v-6h6v-2h-6V5z"/></svg>',
+  personAdd:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M15 12a4 4 0 100-8 4 4 0 000 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zM6 8V5H4v3H1v2h3v3h2v-3h3V8H6z"/></svg>',
+  folder:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V8a2 2 0 00-2-2h-8l-2-2z"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 16.2l-3.5-3.5L4 14.2 9 19.2 20 8.2l-1.5-1.5z"/></svg>',
+  drag:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 5a2 2 0 11-4 0 2 2 0 014 0zm0 7a2 2 0 11-4 0 2 2 0 014 0zm0 7a2 2 0 11-4 0 2 2 0 014 0zm10-14a2 2 0 11-4 0 2 2 0 014 0zm0 7a2 2 0 11-4 0 2 2 0 014 0zm0 7a2 2 0 11-4 0 2 2 0 014 0z"/></svg>',
   moon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>',
   sun:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 7a5 5 0 100 10 5 5 0 000-10zm0-6a1 1 0 011 1v1a1 1 0 01-2 0V2a1 1 0 011-1zm0 18a1 1 0 011 1v1a1 1 0 01-2 0v-1a1 1 0 011-1zM3 11h1a1 1 0 010 2H3a1 1 0 010-2zm18 0h1a1 1 0 010 2h-1a1 1 0 010-2zM5.05 4.05a1 1 0 011.41 0l.7.7A1 1 0 115.75 6.16l-.7-.7a1 1 0 010-1.41zm12.02 12.02a1 1 0 011.41 0l.7.7a1 1 0 01-1.41 1.41l-.7-.7a1 1 0 010-1.41zM4.05 18.95a1 1 0 010-1.41l.7-.7a1 1 0 011.41 1.41l-.7.7a1 1 0 01-1.41 0zM17.07 6.16a1 1 0 010-1.41l.7-.7a1 1 0 011.41 1.41l-.7.7a1 1 0 01-1.41 0z"/></svg>',
   palette:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3c-4.97 0-9 3.58-9 8 0 3.87 3.13 7 7 7h1.5a1.5 1.5 0 001.5-1.5c0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99a1.5 1.5 0 011.5-1.5H16c2.76 0 5-2.24 5-5 0-3.87-4.03-7-9-7zM6.5 12a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3-4a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm5 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3.5 4a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>',
@@ -65,6 +75,7 @@ function applyTheme(){
   const t=effTheme();
   document.documentElement.setAttribute("data-theme",t);
   document.getElementById("themeBtn").innerHTML=t==="dark"?SVG.sun:SVG.moon;
+  post("/api/theme",{theme:t}).catch(()=>{});
 }
 function toggleTheme(){
   const next=effTheme()==="dark"?"light":"dark";
@@ -132,7 +143,7 @@ function convRow(box,c){
   div.className="row-item"+(active===c.number?" active":"")+(c.pinned?" pinned":"")+
     (c.blocked?" blocked":"")+(selChats.has(c.number)?" sel-on":"");
   div.dataset.num=c.number;
-  if(c.pinned&&!c.blocked&&selMode!=="chats"&&!blockedView){
+  if(c.pinned&&!c.blocked&&selMode!=="chats"&&currentTab==="all"){
     div.draggable=true;
     div.ondragstart=(e)=>{dragEl=div;dragging=true;div.classList.add("dragging");e.dataTransfer.effectAllowed="move";};
     div.ondragend=persistPinOrder;
@@ -167,34 +178,15 @@ function convRow(box,c){
 function buildConvRows(box,listData){
   box.innerHTML="";
   box.classList.toggle("selecting",selMode==="chats");
-  const blocked=listData.filter(c=>c.blocked);
-  const normal=listData.filter(c=>!c.blocked);
-  if(blockedView){
-    if(!blocked.length){blockedView=false;buildConvRows(box,listData);return;}
-    const h=document.createElement("div");
-    h.className="sec-header";
-    h.innerHTML='<button class="back-btn" id="backBlocked">'+SVG.back+'</button><span>مسدودشده‌ها</span><span class="ln"></span>';
-    box.appendChild(h);
-    h.querySelector("#backBlocked").onclick=()=>setBlockedView(false);
-    blocked.forEach(c=>convRow(box,c));
+  let rows;
+  if(currentTab==="blocked")rows=listData.filter(c=>c.blocked);
+  else if(currentTab==="all")rows=listData.filter(c=>!c.blocked);
+  else rows=listData;
+  if(!rows.length){
+    box.innerHTML='<div class="empty-list">'+(currentTab==="blocked"?"چت مسدودی نیست":"هیچ پیامی نیست")+'</div>';
     return;
   }
-  if(!normal.length&&!blocked.length){box.innerHTML='<div class="empty-list">هیچ پیامی نیست</div>';return;}
-  normal.forEach(c=>convRow(box,c));
-  if(blocked.length){
-    const e=document.createElement("div");
-    e.className="blocked-entry";
-    e.innerHTML='<div class="be-ic">'+SVG.block+'</div><div class="be-t">مسدودشده‌ها</div>'+
-      '<div class="be-count">'+blocked.length+'</div>';
-    e.onclick=()=>setBlockedView(true);
-    box.appendChild(e);
-  }
-}
-
-function setBlockedView(v){
-  blockedView=v;
-  if(selMode)clearSelection();
-  convSig="";loadConvs();
+  rows.forEach(c=>convRow(box,c));
 }
 
 function flip(box,rebuild){
@@ -212,15 +204,304 @@ function flip(box,rebuild){
 }
 
 async function loadConvs(){
-  if(view!=="messages"||dragging)return;
+  if(view!=="messages"||dragging||searchActive)return;
   const q=document.getElementById("search").value;
-  const listData=await api("/api/conversations?q="+encodeURIComponent(q));
-  const sig=JSON.stringify(listData)+"|"+active+"|"+selMode+"|"+blockedView+"|"+[...selChats].join(",");
+  let url="/api/conversations?q="+encodeURIComponent(q);
+  if(typeof currentTab==="number")url+="&folder="+currentTab;
+  const listData=await api(url);
+  const sig=JSON.stringify(listData)+"|"+active+"|"+selMode+"|"+currentTab+"|"+[...selChats].join(",");
   if(sig===convSig)return;
   convSig=sig;
   lastConvs=listData;convByNum={};listData.forEach(c=>convByNum[c.number]=c);
   const box=document.getElementById("list");
   flip(box,()=>buildConvRows(box,listData));
+}
+
+function incl(hay,q){return (hay||"").toLowerCase().includes(q.toLowerCase());}
+
+function onSearchInput(){
+  const q=document.getElementById("search").value.trim();
+  if(q===searchQ&&searchActive)return;
+  searchQ=q;
+  if(!q){exitSearch();return;}
+  enterSearch();
+}
+
+function exitSearch(){
+  searchActive=false;searchQ="";searchConvs=[];msgResults=[];
+  searchCursor=null;searchDone=false;searchLoading=false;
+  if(searchObserver){searchObserver.disconnect();searchObserver=null;}
+  convSig="";loadConvs();
+}
+
+async function enterSearch(){
+  searchActive=true;
+  if(selMode)clearSelection();
+  msgResults=[];searchCursor=null;searchDone=false;searchLoading=false;
+  const q=searchQ;
+  renderSearchSkeleton();
+  const convs=await api("/api/conversations?q="+encodeURIComponent(q));
+  if(q!==searchQ)return;
+  searchConvs=convs.filter(c=>incl(label(c),q)||incl(c.number,q));
+  convByNum={};convs.forEach(c=>convByNum[c.number]=c);
+  renderSearchSkeleton();
+  runSearch(true);
+}
+
+function secHeaderEl(text){
+  const h=document.createElement("div");
+  h.className="sec-header";
+  h.innerHTML="<span>"+esc(text)+'</span><span class="ln"></span>';
+  return h;
+}
+
+function renderSearchSkeleton(){
+  const box=document.getElementById("list");
+  box.classList.remove("selecting");
+  box.innerHTML="";
+  if(searchConvs.length){
+    box.appendChild(secHeaderEl("چت‌ها"));
+    searchConvs.forEach(c=>convRow(box,c));
+  }
+  box.appendChild(secHeaderEl("پیام‌ها"));
+  const wrap=document.createElement("div");wrap.id="msgResults";box.appendChild(wrap);
+  msgResults.forEach(r=>wrap.appendChild(msgResultRow(r)));
+  const sent=document.createElement("div");sent.id="searchSentinel";sent.className="search-sentinel";
+  box.appendChild(sent);
+  setupObserver();
+  updateSentinel();
+}
+
+function snippetHtml(r){
+  const c=r.content||"";
+  if(r.mstart<0)return esc(c.slice(0,64));
+  const ctx=22;
+  const s=Math.max(0,r.mstart-ctx);
+  const pre=(s>0?"…":"")+c.slice(s,r.mstart);
+  const mid=c.slice(r.mstart,r.mstart+r.mlen);
+  const tail=r.mstart+r.mlen+ctx;
+  const post=c.slice(r.mstart+r.mlen,tail)+(tail<c.length?"…":"");
+  return esc(pre)+"<b>"+esc(mid)+"</b>"+esc(post);
+}
+
+function msgResultRow(r){
+  const nm=r.name||r.number||"ناشناس";
+  const div=document.createElement("div");
+  div.className="msg-result res-fresh";
+  const blk=r.blocked?'<span class="mr-blk" title="مسدود">🚫</span> ':"";
+  div.innerHTML=
+    '<div class="avatar" style="background:'+colorFor(r.number||nm)+'">'+esc(initial(r.name,r.number))+"</div>"+
+    '<div class="mr-body"><div class="mr-top"><span class="mr-name">'+blk+esc(nm)+'</span>'+
+    '<span class="mr-time">'+esc(r.ts||"")+'</span></div>'+
+    '<div class="mr-snip">'+snippetHtml(r)+'</div></div>';
+  div.onclick=()=>openThreadAt(r.number,r.id);
+  return div;
+}
+
+function renderSkeletons(){
+  const w=document.getElementById("msgResults");if(!w)return;
+  w.innerHTML="";
+  for(let i=0;i<6;i++){
+    const s=document.createElement("div");s.className="skel-row";
+    s.innerHTML='<div class="skel-av"></div><div class="skel-lines"><div class="skel-line"></div><div class="skel-line short"></div></div>';
+    w.appendChild(s);
+  }
+}
+
+async function runSearch(reset){
+  if(searchLoading)return;
+  if(reset){
+    msgResults=[];searchCursor=null;searchDone=false;
+    const w=document.getElementById("msgResults");if(w)w.innerHTML="";
+  }
+  if(searchDone)return;
+  searchLoading=true;
+  const initial=!msgResults.length;
+  if(initial)renderSkeletons();
+  updateSentinel();
+  const q=searchQ;
+  let url="/api/search?q="+encodeURIComponent(q)+"&limit=25";
+  if(dateFrom!=null)url+="&after="+dateFrom;
+  if(dateTo!=null)url+="&before="+dateTo;
+  if(searchCursor!=null)url+="&cursor="+searchCursor;
+  let res;
+  try{res=await api(url);}catch(e){searchLoading=false;updateSentinel();return;}
+  if(q!==searchQ){searchLoading=false;return;}
+  const w=document.getElementById("msgResults");
+  if(initial&&w)w.innerHTML="";
+  res.results.forEach(r=>{msgResults.push(r);if(w)w.appendChild(msgResultRow(r));});
+  searchCursor=res.next_cursor;
+  if(res.next_cursor==null)searchDone=true;
+  searchLoading=false;updateSentinel();
+}
+
+function updateSentinel(){
+  const s=document.getElementById("searchSentinel");
+  if(!s)return;
+  if(searchLoading)s.textContent=msgResults.length?"در حال بارگذاری…":"";
+  else if(!msgResults.length&&searchDone)s.textContent="پیامی یافت نشد";
+  else s.textContent="";
+}
+
+function setupObserver(){
+  if(searchObserver)searchObserver.disconnect();
+  const s=document.getElementById("searchSentinel");
+  if(!s)return;
+  searchObserver=new IntersectionObserver((entries)=>{
+    if(entries[0].isIntersecting&&searchActive&&!searchLoading&&!searchDone)runSearch(false);
+  },{root:document.getElementById("list"),rootMargin:"120px"});
+  searchObserver.observe(s);
+}
+
+async function openThreadAt(number,msgid){
+  jumpMsgId=msgid;
+  await openThread(number);
+}
+
+function jDiv(a,b){return Math.trunc(a/b);}
+function jMod(a,b){return a-Math.trunc(a/b)*b;}
+function gregToJdn(gy,gm,gd){
+  let d=jDiv((gy+jDiv(gm-8,6)+100100)*1461,4)+jDiv(153*jMod(gm+9,12)+2,5)+gd-34840408;
+  d=d-jDiv(jDiv(gy+100100+jDiv(gm-8,6),100)*3,4)+752;
+  return d;
+}
+function jdnToGreg(jdn){
+  let j=4*jdn+139361631;
+  j=j+jDiv(jDiv(4*jdn+183187720,146097)*3,4)*4-3908;
+  const i=jDiv(jMod(j,1461),4)*5+308;
+  const gd=jDiv(jMod(i,153),5)+1;
+  const gm=jMod(jDiv(i,153),12)+1;
+  const gy=jDiv(j,1461)-100100+jDiv(8-gm,6);
+  return {gy:gy,gm:gm,gd:gd};
+}
+function jalCal(jy){
+  const breaks=[-61,9,38,199,426,686,756,818,1111,1181,1210,1635,2060,2097,2192,2262,2324,2394,2456,3178];
+  const bl=breaks.length,gy=jy+621;
+  let leapJ=-14,jp=breaks[0],jm=0,jump=0,leap,leapG,march,n,i;
+  for(i=1;i<bl;i+=1){jm=breaks[i];jump=jm-jp;if(jy<jm)break;leapJ=leapJ+jDiv(jump,33)*8+jDiv(jMod(jump,33),4);jp=jm;}
+  n=jy-jp;
+  leapJ=leapJ+jDiv(n,33)*8+jDiv(jMod(n,33)+3,4);
+  if(jMod(jump,33)===4&&jump-n===4)leapJ+=1;
+  leapG=jDiv(gy,4)-jDiv((jDiv(gy,100)+1)*3,4)-150;
+  march=20+leapJ-leapG;
+  if(jump-n<6)n=n-jump+jDiv(jump+4,33)*33;
+  leap=jMod(jMod(n+1,33)-1,4);
+  if(leap===-1)leap=4;
+  return {leap:leap,gy:gy,march:march};
+}
+function isLeapJ(jy){return jalCal(jy).leap===0;}
+function jMonthLen(jy,jm){if(jm<=6)return 31;if(jm<=11)return 30;return isLeapJ(jy)?30:29;}
+function jToJdn(jy,jm,jd){const r=jalCal(jy);return gregToJdn(r.gy,3,r.march)+(jm-1)*31-jDiv(jm,7)*(jm-7)+jd-1;}
+function jdnToJ(jdn){
+  const g=jdnToGreg(jdn);
+  let jy=g.gy-621;
+  const r=jalCal(jy),jdn1f=jToJdn(jy,1,1);
+  let k=jdn-jdn1f,jm,jd;
+  if(k>=0){
+    if(k<=185){jm=1+jDiv(k,31);jd=jMod(k,31)+1;return {jy:jy,jm:jm,jd:jd};}
+    k-=186;
+  }else{jy-=1;k+=179;if(r.leap===1)k+=1;}
+  jm=7+jDiv(k,30);jd=jMod(k,30)+1;
+  return {jy:jy,jm:jm,jd:jd};
+}
+function dateToJ(d){return jdnToJ(gregToJdn(d.getFullYear(),d.getMonth()+1,d.getDate()));}
+function jToDate(jy,jm,jd){const g=jdnToGreg(jToJdn(jy,jm,jd));return new Date(g.gy,g.gm-1,g.gd);}
+
+const J_MONTHS=["فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"];
+const WD_J=["ش","ی","د","س","چ","پ","ج"];
+const WD_G=["Su","Mo","Tu","We","Th","Fr","Sa"];
+let calJalali=localStorage.getItem("mb_cal")!=="g";
+let calViewY=0,calViewM=0,calFrom=null,calTo=null;
+
+function faDigits(v){return String(v).replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[+d]);}
+function calMidnight(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
+function calPartsOf(date){if(calJalali){const j=dateToJ(date);return {y:j.jy,m:j.jm};}return {y:date.getFullYear(),m:date.getMonth()+1};}
+function calDateOf(y,m,day){return calJalali?jToDate(y,m,day):new Date(y,m-1,day);}
+function calMonthLen(y,m){return calJalali?jMonthLen(y,m):new Date(y,m,0).getDate();}
+function calFirstCol(y,m){const wd=calDateOf(y,m,1).getDay();return calJalali?(wd+1)%7:wd;}
+function calResetView(){const anchor=calFrom||calTo||new Date();const p=calPartsOf(anchor);calViewY=p.y;calViewM=p.m;}
+
+function toggleCal(e){
+  e.stopPropagation();
+  const p=document.getElementById("calPop");
+  if(p.classList.contains("show")){closeCal();return;}
+  calResetView();renderCal();
+  const r=document.getElementById("calBtn").getBoundingClientRect();
+  p.classList.add("show");
+  let x=r.left,y=r.bottom+8;const pw=p.offsetWidth;
+  if(x+pw>window.innerWidth-8)x=window.innerWidth-pw-8;
+  p.style.left=Math.max(8,x)+"px";p.style.top=y+"px";
+}
+function closeCal(){document.getElementById("calPop").classList.remove("show");}
+function setCalMode(j){calJalali=j;localStorage.setItem("mb_cal",j?"j":"g");calResetView();renderCal();updateDateChip();}
+function calShift(delta){let m=calViewM+delta,y=calViewY;if(m<1){m=12;y--;}else if(m>12){m=1;y++;}calViewM=m;calViewY=y;renderCal();}
+
+function renderCal(){
+  document.getElementById("calModeJ").classList.toggle("on",calJalali);
+  document.getElementById("calModeG").classList.toggle("on",!calJalali);
+  const wk=document.getElementById("calWeek");wk.innerHTML="";
+  (calJalali?WD_J:WD_G).forEach(w=>{const s=document.createElement("span");s.textContent=w;wk.appendChild(s);});
+  let lbl;
+  if(calJalali)lbl=J_MONTHS[calViewM-1]+" "+faDigits(calViewY);
+  else lbl=new Date(calViewY,calViewM-1,1).toLocaleString("en-US",{month:"long"})+" "+calViewY;
+  document.getElementById("calLabel").textContent=lbl;
+  const grid=document.getElementById("calGrid");grid.innerHTML="";
+  const first=calFirstCol(calViewY,calViewM),len=calMonthLen(calViewY,calViewM);
+  for(let i=0;i<first;i++){const e=document.createElement("span");e.className="cal-cell empty";grid.appendChild(e);}
+  const today=calMidnight(new Date()).getTime();
+  const f=calFrom?calFrom.getTime():null,to=calTo?calTo.getTime():null;
+  for(let d=1;d<=len;d++){
+    const cell=document.createElement("button");cell.type="button";cell.className="cal-cell";
+    const t=calDateOf(calViewY,calViewM,d).getTime();
+    if(f!==null&&(t===f||t===to))cell.classList.add("edge");
+    else if(f!==null&&to!==null&&t>f&&t<to)cell.classList.add("inrange");
+    else if(t===today)cell.classList.add("today");
+    cell.textContent=calJalali?faDigits(d):String(d);
+    cell.onclick=()=>calPick(calViewY,calViewM,d);
+    grid.appendChild(cell);
+  }
+}
+
+function calPick(y,m,day){
+  const d=calDateOf(y,m,day);
+  if(!calFrom||calTo){calFrom=d;calTo=null;}
+  else if(d.getTime()<calFrom.getTime()){calTo=calFrom;calFrom=d;}
+  else{calTo=d;}
+  renderCal();applyDateFilter();
+  if(calFrom&&calTo)closeCal();
+}
+
+function applyDateFilter(){
+  if(!calFrom){dateFrom=null;dateTo=null;}
+  else{
+    dateFrom=Math.floor(calMidnight(calFrom).getTime()/1000);
+    const end=calTo?calTo:calFrom;
+    dateTo=Math.floor((calMidnight(end).getTime()+86400000)/1000);
+  }
+  updateDateChip();
+  if(searchActive)runSearch(true);
+}
+
+function clearDateFilter(){
+  calFrom=null;calTo=null;dateFrom=null;dateTo=null;
+  updateDateChip();renderCal();
+  if(searchActive)runSearch(true);
+}
+
+function fmtCalDate(d){
+  const p=n=>String(n).padStart(2,"0");
+  if(calJalali){const j=dateToJ(d);return faDigits(j.jy+"/"+p(j.jm)+"/"+p(j.jd));}
+  return d.getFullYear()+"/"+p(d.getMonth()+1)+"/"+p(d.getDate());
+}
+function updateDateChip(){
+  const chip=document.getElementById("dateChip");
+  const btn=document.getElementById("calBtn");
+  if(!calFrom){chip.style.display="none";btn.classList.remove("on");return;}
+  const txt=calTo?fmtCalDate(calFrom)+" – "+fmtCalDate(calTo):fmtCalDate(calFrom);
+  chip.innerHTML="<span>"+esc(txt)+"</span><button id='chipX'>×</button>";
+  chip.querySelector("#chipX").onclick=(e)=>{e.stopPropagation();clearDateFilter();};
+  chip.style.display="inline-flex";
+  btn.classList.add("on");
 }
 
 function persistPinOrder(){
@@ -237,6 +518,7 @@ function openRowMenu(x,y,c){
     {act:"select",icon:SVG.select,label:"انتخاب کردن"},
     {act:"pin",icon:SVG.pin,label:c.pinned?"برداشتن سنجاق":"سنجاق کردن"},
     {act:"mute",icon:c.muted?SVG.bell:SVG.mute,label:c.muted?"باصدا کردن":"بی‌صدا کردن"},
+    {act:"folder",icon:SVG.folder,label:"افزودن به پوشه"},
     {act:"block",icon:c.blocked?SVG.unblock:SVG.block,label:c.blocked?"رفع مسدودی":"مسدود کردن"},
     {act:"del",icon:SVG.trash,label:"حذف گفتگو",danger:true}
   ];
@@ -263,7 +545,155 @@ async function rowAction(act,c){
   else if(act==="pin"){await post("/api/conversation/pin",{number:c.number,pinned:!c.pinned});convSig="";loadConvs();}
   else if(act==="mute"){await post("/api/conversation/mute",{number:c.number,muted:!c.muted});toast(c.muted?"صدا فعال شد":"بی‌صدا شد");convSig="";loadConvs();}
   else if(act==="block"){await post("/api/conversation/block",{number:c.number,blocked:!c.blocked});toast(c.blocked?"رفع مسدودی شد":"مسدود شد");if(!c.blocked&&active===c.number)closeThread();convSig="";loadConvs();}
+  else if(act==="folder"){openFolderSheet(c.number);}
   else if(act==="del"){deleteConv(c.number);}
+}
+
+let folderTarget=null,folderCreating=false;
+async function openFolderSheet(number){
+  folderTarget=number;folderCreating=false;
+  document.getElementById("folderModal").classList.add("show");
+  await renderFolderSheet();
+}
+function closeFolderSheet(){document.getElementById("folderModal").classList.remove("show");}
+async function renderFolderSheet(){
+  const box=document.getElementById("folderList");
+  const [folders,mine]=await Promise.all([api("/api/folders"),api("/api/folders/for?number="+encodeURIComponent(folderTarget))]);
+  foldersCache=folders;
+  const member=new Set(mine);
+  box.innerHTML="";
+  folders.forEach(f=>{
+    const row=document.createElement("div");
+    row.className="pick-row";
+    const on=member.has(f.id);
+    row.innerHTML='<div class="pk-ic" style="background:var(--panel2);color:var(--muted)">'+SVG.folder+'</div>'+
+      '<div class="pk-body"><div class="pk-name">'+esc(f.name)+'</div>'+
+      '<div class="pk-sub" style="direction:rtl">'+f.count+' گفتگو</div></div>'+
+      '<button class="row-pencil" title="ویرایش">'+SVG.edit+'</button>'+
+      '<span class="fold-check'+(on?" on":"")+'">'+SVG.check+'</span>';
+    row.onclick=async()=>{
+      if(on){await post("/api/folder/remove",{id:f.id,number:folderTarget});}
+      else{await post("/api/folder/add",{id:f.id,number:folderTarget});}
+      await renderFolderSheet();loadFolders();convSig="";loadConvs();
+    };
+    row.querySelector(".row-pencil").onclick=(e)=>{e.stopPropagation();closeFolderSheet();openManage(f.id);};
+    box.appendChild(row);
+  });
+  const nf=document.createElement("div");
+  nf.className="pick-row";
+  if(folderCreating){
+    nf.innerHTML='<div class="pk-ic accent">'+SVG.plus+'</div>'+
+      '<div class="pk-body"><input class="fold-input" id="newFolderInput" placeholder="نام پوشه…"></div>'+
+      '<button class="fold-ok" id="newFolderOk">ثبت</button>';
+    box.appendChild(nf);
+    const inp=nf.querySelector("#newFolderInput");inp.focus();
+    const submit=async()=>{
+      const name=inp.value.trim();if(!name){folderCreating=false;renderFolderSheet();return;}
+      const r=await post("/api/folder/create",{name:name});
+      await post("/api/folder/add",{id:r.id,number:folderTarget});
+      folderCreating=false;await renderFolderSheet();loadFolders();convSig="";loadConvs();
+    };
+    nf.querySelector("#newFolderOk").onclick=(e)=>{e.stopPropagation();submit();};
+    inp.onkeydown=(e)=>{if(e.key==="Enter"){e.preventDefault();submit();}};
+    inp.onclick=(e)=>e.stopPropagation();
+  }else{
+    nf.innerHTML='<div class="pk-ic accent">'+SVG.plus+'</div>'+
+      '<div class="pk-body"><div class="pk-name">پوشه‌ی جدید</div></div>';
+    nf.onclick=()=>{folderCreating=true;renderFolderSheet();};
+    box.appendChild(nf);
+  }
+}
+
+let manageEditId=null,manageDragEl=null;
+function openManage(editId){
+  manageEditId=editId||null;
+  document.getElementById("manageModal").classList.add("show");
+  renderManage();
+}
+function closeManage(){document.getElementById("manageModal").classList.remove("show");manageEditId=null;}
+
+async function renderManage(){
+  const folders=await api("/api/folders");
+  foldersCache=folders;
+  const box=document.getElementById("manageList");
+  box.innerHTML="";
+  const cr=document.createElement("div");
+  cr.className="manage-create";
+  cr.innerHTML='<input class="fold-input" id="mgNew" placeholder="نام پوشه‌ی جدید…"><button class="fold-ok" id="mgAdd">افزودن</button>';
+  box.appendChild(cr);
+  const addNew=async()=>{
+    const name=cr.querySelector("#mgNew").value.trim();if(!name)return;
+    await post("/api/folder/create",{name:name});renderManage();loadFolders();
+  };
+  cr.querySelector("#mgAdd").onclick=addNew;
+  cr.querySelector("#mgNew").onkeydown=(e)=>{if(e.key==="Enter"){e.preventDefault();addNew();}};
+  folders.forEach(f=>{
+    const row=document.createElement("div");
+    row.className="manage-row"+(f.enabled?"":" disabled");
+    row.dataset.fid=f.id;
+    const editing=manageEditId===f.id;
+    if(editing){
+      row.innerHTML='<span class="mg-handle">'+SVG.drag+'</span>'+
+        '<input class="fold-input mg-edit" value="'+esc(f.name)+'">'+
+        '<button class="fold-ok mg-save">ثبت</button>';
+    }else{
+      row.innerHTML='<span class="mg-handle" title="جابه‌جایی">'+SVG.drag+'</span>'+
+        '<div class="mg-name">'+esc(f.name)+'</div>'+
+        '<span class="mg-count">'+f.count+'</span>'+
+        '<button class="mg-btn mg-pencil" title="ویرایش">'+SVG.edit+'</button>'+
+        '<label class="switch mg-switch"><input type="checkbox" '+(f.enabled?"checked":"")+'><span class="slider"></span></label>'+
+        '<button class="mg-btn mg-del" title="حذف">'+SVG.trash+'</button>';
+    }
+    box.appendChild(row);
+    if(editing){
+      const inp=row.querySelector(".mg-edit");inp.focus();inp.select();
+      const save=async()=>{const n=inp.value.trim();if(n)await post("/api/folder/rename",{id:f.id,name:n});manageEditId=null;renderManage();loadFolders();convSig="";loadConvs();};
+      row.querySelector(".mg-save").onclick=save;
+      inp.onkeydown=(e)=>{if(e.key==="Enter"){e.preventDefault();save();}else if(e.key==="Escape"){e.preventDefault();manageEditId=null;renderManage();}};
+    }else{
+      row.querySelector(".mg-pencil").onclick=()=>{manageEditId=f.id;renderManage();};
+      row.querySelector(".mg-del").onclick=async()=>{
+        const ok=await confirmModal("پوشه «"+f.name+"» حذف شود؟ چت‌ها حذف نمی‌شوند.","حذف پوشه","حذف");
+        if(!ok)return;
+        await post("/api/folder/delete",{id:f.id});
+        if(currentTab===f.id)currentTab="all";
+        renderManage();loadFolders();convSig="";loadConvs();
+      };
+      row.querySelector(".mg-switch input").onchange=async(e)=>{
+        await post("/api/folder/enable",{id:f.id,enabled:e.target.checked});
+        if(!e.target.checked&&currentTab===f.id)currentTab="all";
+        loadFolders();convSig="";loadConvs();
+      };
+      row.draggable=true;
+      row.ondragstart=(ev)=>{manageDragEl=row;row.classList.add("mg-drag");ev.dataTransfer.effectAllowed="move";};
+      row.ondragend=persistManageOrder;
+      row.ondragover=(ev)=>{
+        if(!manageDragEl||manageDragEl===row)return;
+        ev.preventDefault();
+        const r=row.getBoundingClientRect();
+        const after=(ev.clientY-r.top)>r.height/2;
+        box.insertBefore(manageDragEl,after?row.nextSibling:row);
+      };
+    }
+  });
+  if(folders.length){
+    const bulk=document.createElement("button");
+    bulk.className="mg-bulk";bulk.textContent="حذف همه‌ی پوشه‌ها";
+    bulk.onclick=async()=>{
+      const ok=await confirmModal(folders.length+" پوشه حذف شود؟ چت‌ها حذف نمی‌شوند.","حذف همه پوشه‌ها","حذف همه");
+      if(!ok)return;
+      await post("/api/folders/delete",{ids:folders.map(f=>f.id)});
+      currentTab="all";renderManage();loadFolders();convSig="";loadConvs();
+    };
+    box.appendChild(bulk);
+  }
+}
+
+function persistManageOrder(){
+  if(manageDragEl)manageDragEl.classList.remove("mg-drag");
+  manageDragEl=null;
+  const ids=[...document.getElementById("manageList").querySelectorAll(".manage-row[data-fid]")].map(e=>+e.dataset.fid);
+  post("/api/folders/reorder",{order:ids}).then(()=>loadFolders());
 }
 
 function enterChatSelect(number){
@@ -402,30 +832,7 @@ function closeThread(){
   document.getElementById("composeNum").style.display="none";
   hideChatSearch();
   if(selMode==="msgs")clearSelection();
-  if(view==="messages")loadConvs();
-}
-
-async function loadContacts(){
-  if(view!=="contacts")return;
-  const data=await api("/api/contacts");
-  const box=document.getElementById("list");
-  box.classList.remove("selecting");
-  box.innerHTML="";
-  if(!data.length){box.innerHTML='<div class="empty-list">مخاطبی ثبت نشده</div>';return;}
-  data.forEach(c=>{
-    const div=document.createElement("div");
-    div.className="row-item";
-    div.innerHTML=
-      '<div class="avatar" style="background:'+colorFor(c.number)+'">'+esc(initial(c.name,c.number))+"</div>"+
-      '<div class="item-body"><div class="item-name">'+esc(c.name||c.number)+'</div>'+
-      '<div class="item-last" style="direction:ltr;text-align:right">'+esc(c.number)+'</div></div>';
-    const del=document.createElement("button");
-    del.className="contact-del";del.textContent="🗑";
-    del.onclick=async(e)=>{e.stopPropagation();await post("/api/contact/delete",{number:c.number,name:""});loadContacts();};
-    div.appendChild(del);
-    div.onclick=()=>openContactEdit(c.number,c.name);
-    box.appendChild(div);
-  });
+  loadConvs();
 }
 
 function hlText(text){
@@ -450,7 +857,9 @@ function buildThread(data,force){
   if(!force&&data.number===threadNum&&sig===threadSig)return;
   const prevTop=t.scrollTop;
   const atBottom=t.scrollTop+t.clientHeight>=t.scrollHeight-70;
+  const chatChanged=data.number!==threadNum;
   threadSig=sig;threadNum=data.number;
+  if(force){t.classList.remove("opening");void t.offsetWidth;t.classList.add("opening");}
   document.getElementById("headAvatar").style.background=colorFor(data.number);
   document.getElementById("headAvatar").textContent=initial(data.name,data.number);
   document.getElementById("headName").textContent=data.name||data.number||"ناشناس";
@@ -471,7 +880,7 @@ function buildThread(data,force){
     }
     const b=document.createElement("div");
     b.className="bubble "+(m.direction==="in"?"in":"out");
-    if(m.id)b.dataset.id=m.id;
+    if(m.id){b.dataset.id=m.id;if(!force&&!chatChanged&&!filtering&&!prevThreadIds.has(m.id))b.classList.add("msg-fresh");}
     const time=(m.ts||"").split(" ")[1]||"";
     const mark=m.direction==="out"?tick(m.status):"";
     b.innerHTML="<div>"+hlText(m.content)+'</div><div class="meta">'+esc(time)+mark+'</div><span class="bub-check">✓</span>';
@@ -482,14 +891,27 @@ function buildThread(data,force){
   });
   if(sepEl)sepEl.textContent=unreadCount+" پیام خوانده‌نشده";
   hasUnread=!filtering&&unreadCount>0;
+  prevThreadIds=new Set(data.messages.map(m=>m.id).filter(Boolean));
   applyMsgSelection();
-  if(filtering){t.scrollTop=0;}
-  else if(force){
-    if(hasUnread&&sepEl)t.scrollTop=Math.max(0,sepEl.offsetTop-t.clientHeight);
-    else t.scrollTop=t.scrollHeight;
-  }else{
-    if(atBottom&&activelyViewing())t.scrollTop=t.scrollHeight;
-    else t.scrollTop=prevTop;
+  let jumped=false;
+  if(jumpMsgId){
+    const target=t.querySelector('.bubble[data-id="'+jumpMsgId+'"]');
+    if(target){
+      target.scrollIntoView({block:"center"});
+      target.classList.remove("flash");void target.offsetWidth;target.classList.add("flash");
+      jumped=true;
+    }
+    jumpMsgId=null;
+  }
+  if(!jumped){
+    if(filtering){t.scrollTop=0;}
+    else if(force){
+      if(hasUnread&&sepEl)t.scrollTop=Math.max(0,sepEl.offsetTop-t.clientHeight);
+      else t.scrollTop=t.scrollHeight;
+    }else{
+      if(atBottom&&activelyViewing())t.scrollTop=t.scrollHeight;
+      else t.scrollTop=prevTop;
+    }
   }
   updatePill();
   checkSeen();
@@ -553,10 +975,13 @@ function toggleChatSearch(){
 async function openThread(number){
   if(selMode==="msgs")clearSelection();
   hideChatSearch();
+  const changed=active!==number;
   composing=false;active=number;convSig="";
   document.getElementById("composeNum").style.display="none";
   document.getElementById("empty").style.display="none";
-  document.getElementById("chatHead").style.display="flex";
+  const head=document.getElementById("chatHead");
+  head.style.display="flex";
+  if(changed){head.classList.remove("hswap");void head.offsetWidth;head.classList.add("hswap");}
   document.getElementById("composer").style.display="block";
   updateCounter();
   const data=await api("/api/thread?number="+encodeURIComponent(number));
@@ -613,14 +1038,6 @@ function updateCounter(){
   cnt.innerHTML='<span class="cc"><b>'+n+'</b> نویسه</span><span class="cc"><b>'+seg+'</b> بخش</span>';
 }
 
-async function exportData(){
-  try{
-    const res=await fetch("/api/export",{headers:{"X-Auth-Token":TOKEN}});
-    const blob=await res.blob();const url=URL.createObjectURL(blob);
-    const a=document.createElement("a");a.href=url;a.download="sms-export.json";a.click();URL.revokeObjectURL(url);
-  }catch(e){toast("خروجی ناموفق");}
-}
-
 let isFs=false;
 function toggleFullscreen(){
   try{if(window.pywebview&&pywebview.api&&pywebview.api.toggle_fullscreen){pywebview.api.toggle_fullscreen();isFs=!isFs;return;}}catch(e){}
@@ -629,21 +1046,178 @@ function toggleFullscreen(){
 }
 document.addEventListener("fullscreenchange",()=>{isFs=!!document.fullscreenElement;});
 
-function setView(v){
-  view=v;convSig="";
+function animateListSwap(){
+  const box=document.getElementById("list");
+  box.classList.remove("swap");void box.offsetWidth;box.classList.add("swap");
+}
+
+let foldersCache=[],tabDragEl=null;
+function showAllTab(){return localStorage.getItem("mb_hideAll")!=="1";}
+function enabledFolders(){return foldersCache.filter(f=>f.enabled);}
+
+async function loadFolders(){
+  try{foldersCache=await api("/api/folders");}catch(e){foldersCache=[];}
+  const valid=enabledFolders().map(f=>f.id);
+  if(typeof currentTab==="number"&&!valid.includes(currentTab))currentTab="all";
+  if(currentTab==="all"&&!showAllTab())currentTab=valid.length?valid[0]:"blocked";
+  renderTabs();
+}
+
+function tabList(){
+  const list=[];
+  if(showAllTab())list.push({key:"all",name:"همه"});
+  enabledFolders().forEach(f=>list.push({key:f.id,name:f.name,folder:f}));
+  return list;
+}
+function defaultTab(){const en=enabledFolders();return showAllTab()?"all":(en.length?en[0].id:"all");}
+function updateBlockedBtn(){
+  const b=document.getElementById("blockedBtn");
+  if(b)b.classList.toggle("on",currentTab==="blocked");
+}
+function toggleBlockedView(){
+  if(currentTab==="blocked"){selectTab(defaultTab());}
+  else{
+    currentTab="blocked";
+    if(selMode)clearSelection();
+    renderTabs();animateListSwap();convSig="";loadConvs();
+  }
+  updateBlockedBtn();
+}
+
+function renderTabs(){
+  const bar=document.getElementById("tabs");
+  bar.innerHTML="";bar.style.display="flex";
+  tabList().forEach(t=>{
+    const el=document.createElement("div");
+    el.className="tab"+((currentTab===t.key)?" active":"");
+    el.textContent=t.name;
+    el.onclick=()=>selectTab(t.key);
+    el.oncontextmenu=(e)=>{e.preventDefault();openTabMenu(e.clientX,e.clientY,t);};
+    if(typeof t.key==="number"){
+      el.dataset.fid=t.key;
+      el.draggable=true;
+      el.ondragstart=(ev)=>{tabDragEl=el;el.classList.add("tab-drag");ev.dataTransfer.effectAllowed="move";};
+      el.ondragend=persistTabOrder;
+      el.ondragover=(ev)=>{
+        if(!tabDragEl||tabDragEl===el||!el.dataset.fid)return;
+        ev.preventDefault();
+        const r=el.getBoundingClientRect();
+        const after=(ev.clientX-r.left)>r.width/2;
+        bar.insertBefore(tabDragEl,after?el.nextSibling:el);
+      };
+    }
+    bar.appendChild(el);
+  });
+  const mng=document.createElement("button");
+  mng.className="tab-manage";mng.title="مدیریت پوشه‌ها";mng.innerHTML=SVG.plus;
+  mng.onclick=()=>openManage();
+  bar.appendChild(mng);
+  updateBlockedBtn();
+}
+
+function persistTabOrder(){
+  if(tabDragEl)tabDragEl.classList.remove("tab-drag");
+  tabDragEl=null;
+  const ids=[...document.getElementById("tabs").querySelectorAll(".tab[data-fid]")].map(e=>+e.dataset.fid);
+  post("/api/folders/reorder",{order:ids}).then(()=>loadFolders());
+}
+
+function selectTab(key){
+  if(currentTab===key)return;
+  currentTab=key;
   if(selMode)clearSelection();
-  blockedView=false;
-  document.getElementById("tabMessages").classList.toggle("active",v==="messages");
-  document.getElementById("tabContacts").classList.toggle("active",v==="contacts");
-  document.getElementById("searchWrap").style.display=v==="messages"?"block":"none";
-  document.getElementById("footBtn").textContent=v==="messages"?"پیام جدید":"مخاطب جدید";
-  if(v==="messages")loadConvs();else loadContacts();
+  renderTabs();animateListSwap();convSig="";loadConvs();
+}
+
+function openTabMenu(x,y,t){
+  const items=[];
+  if(typeof t.key==="number"){
+    items.push({act:"edit",icon:SVG.edit,label:"ویرایش"});
+    items.push({act:"toggle",icon:t.folder.enabled?SVG.block:SVG.unblock,label:t.folder.enabled?"غیرفعال کردن":"فعال کردن"});
+    items.push({act:"del",icon:SVG.trash,label:"حذف پوشه",danger:true});
+  }
+  items.push({act:"manage",icon:SVG.folder,label:"مدیریت پوشه‌ها"});
+  popMenu(x,y,items,(act)=>tabAction(act,t));
+}
+
+async function tabAction(act,t){
+  if(act==="manage"){openManage();return;}
+  if(act==="edit"){openManage(t.key);return;}
+  if(act==="toggle"){
+    await post("/api/folder/enable",{id:t.key,enabled:!t.folder.enabled});
+    if(currentTab===t.key)currentTab="all";
+    loadFolders();convSig="";loadConvs();
+  }else if(act==="del"){
+    const ok=await confirmModal("پوشه «"+t.name+"» حذف شود؟ چت‌ها حذف نمی‌شوند.","حذف پوشه","حذف");
+    if(!ok)return;
+    await post("/api/folder/delete",{id:t.key});
+    if(currentTab===t.key)currentTab="all";
+    loadFolders();convSig="";loadConvs();
+  }
+}
+
+let pickContacts=[];
+function pmShowAdd(on){
+  document.getElementById("pmPanes").classList.toggle("show-add",on);
+  if(on){document.getElementById("pm_name").value="";document.getElementById("pm_number").value="";
+    setTimeout(()=>document.getElementById("pm_name").focus(),80);}
+}
+async function openNewMsg(){
+  document.getElementById("pickSearch").value="";
+  pmShowAdd(false);
+  document.getElementById("newMsgModal").classList.add("show");
+  renderPick("");
+  const data=await api("/api/contacts");
+  pickContacts=data;
+  renderPick("");
+  document.getElementById("pickSearch").focus();
+}
+function closeNewMsg(){document.getElementById("newMsgModal").classList.remove("show");pmShowAdd(false);}
+async function pmSaveContact(){
+  const name=document.getElementById("pm_name").value.trim();
+  const number=document.getElementById("pm_number").value.trim();
+  if(!number){toast("شماره لازم است");return;}
+  const r=await post("/api/contact",{number:number,name:name});
+  pickContacts=await api("/api/contacts");
+  pmShowAdd(false);renderPick(document.getElementById("pickSearch").value);
+  toast("مخاطب ذخیره شد");
+}
+function renderPick(q){
+  const box=document.getElementById("pickList");
+  box.innerHTML="";
+  const ar=document.createElement("div");
+  ar.className="pick-row";
+  ar.innerHTML='<div class="pk-ic accent">'+SVG.personAdd+'</div>'+
+    '<div class="pk-body"><div class="pk-name">افزودن مخاطب</div>'+
+    '<div class="pk-sub" style="direction:rtl">نام و شماره را ذخیره کن</div></div>';
+  ar.onclick=()=>pmShowAdd(true);
+  box.appendChild(ar);
+  const nr=document.createElement("div");
+  nr.className="pick-row";
+  nr.innerHTML='<div class="pk-ic accent">'+SVG.plus+'</div>'+
+    '<div class="pk-body"><div class="pk-name">پیام به شماره‌ی جدید</div>'+
+    '<div class="pk-sub" style="direction:rtl">یک شماره وارد کن</div></div>';
+  nr.onclick=()=>{closeNewMsg();newMessage();};
+  box.appendChild(nr);
+  const ql=(q||"").toLowerCase();
+  const list=pickContacts.filter(c=>!ql||(c.name||"").toLowerCase().includes(ql)||(c.number||"").toLowerCase().includes(ql));
+  if(list.length){
+    const h=document.createElement("div");h.className="sheet-sec";h.textContent="مخاطبین";box.appendChild(h);
+    list.forEach(c=>{
+      const row=document.createElement("div");
+      row.className="pick-row";
+      row.innerHTML='<div class="pk-ic" style="background:'+colorFor(c.number)+'">'+esc(initial(c.name,c.number))+'</div>'+
+        '<div class="pk-body"><div class="pk-name">'+esc(c.name||c.number)+'</div>'+
+        '<div class="pk-sub">'+esc(c.number)+'</div></div>';
+      row.onclick=()=>{closeNewMsg();openThread(c.number);};
+      box.appendChild(row);
+    });
+  }else if(q){
+    const e=document.createElement("div");e.className="sheet-sec";e.textContent="مخاطبی یافت نشد";box.appendChild(e);
+  }
 }
 
 let editingContact=null;
-function openContactAdd(){editingContact=null;document.getElementById("contactModalTitle").textContent="مخاطب جدید";
-  document.getElementById("c_name").value="";document.getElementById("c_number").value="";
-  document.getElementById("contactModal").classList.add("show");document.getElementById("c_name").focus();}
 function openContactEdit(number,name){editingContact=number;document.getElementById("contactModalTitle").textContent="ویرایش مخاطب";
   document.getElementById("c_name").value=name||"";document.getElementById("c_number").value=number||"";
   document.getElementById("contactModal").classList.add("show");}
@@ -653,8 +1227,8 @@ async function saveContact(){
   if(!number){toast("شماره لازم است");return;}
   const r=await post("/api/contact",{number:number,name:name});
   document.getElementById("contactModal").classList.remove("show");
-  convSig="";
-  if(view==="contacts")loadContacts();else{loadConvs();if(active!==null&&r.number)openThread(r.number);}
+  convSig="";loadConvs();
+  if(active!==null&&r.number)openThread(r.number);
   toast("ذخیره شد");
 }
 
@@ -670,6 +1244,7 @@ async function openSettings(){
   document.getElementById("s_autodel").checked=!!s.auto_delete;
   document.getElementById("s_drainout").checked=!!s.drain_outbox;
   document.getElementById("s_sound").checked=s.notify_sound!==false;
+  document.getElementById("s_showall").checked=showAllTab();
   document.getElementById("restartNote").textContent="";
   document.getElementById("settingsModal").classList.add("show");
 }
@@ -696,15 +1271,29 @@ async function saveSettings(){
 document.getElementById("themeBtn").innerHTML=SVG.moon;
 document.getElementById("paletteBtn").innerHTML=SVG.palette;
 document.getElementById("fsBtn").innerHTML=SVG.fs;
-document.getElementById("exportBtn").innerHTML=SVG.download;
+document.getElementById("blockedBtn").innerHTML=SVG.block;
 document.getElementById("settingsBtn").innerHTML=SVG.gear;
 document.getElementById("chatSearchBtn").innerHTML=SVG.search;
 document.getElementById("renameBtn").innerHTML=SVG.edit;
+document.getElementById("calBtn").innerHTML=SVG.calendar;
+document.getElementById("calPrev").innerHTML=SVG.back;
+document.getElementById("calNext").innerHTML=SVG.back;
+document.getElementById("calNext").style.transform="scaleX(-1)";
+document.getElementById("fab").innerHTML=SVG.compose;
+
+document.getElementById("pmBack").innerHTML=SVG.back;
 
 document.getElementById("sendBtn").onclick=send;
-document.getElementById("footBtn").onclick=()=>{if(view==="messages")newMessage();else openContactAdd();};
+document.getElementById("fab").onclick=openNewMsg;
+document.getElementById("pickSearch").oninput=(e)=>renderPick(e.target.value);
+document.getElementById("newMsgModal").onclick=(e)=>{if(e.target.id==="newMsgModal")closeNewMsg();};
+document.getElementById("pmBack").onclick=()=>pmShowAdd(false);
+document.getElementById("pmSave").onclick=pmSaveContact;
+document.getElementById("folderModal").onclick=(e)=>{if(e.target.id==="folderModal")closeFolderSheet();};
+document.getElementById("s_showall").onchange=(e)=>{localStorage.setItem("mb_hideAll",e.target.checked?"0":"1");if(!e.target.checked&&currentTab==="all"){const en=enabledFolders();currentTab=en.length?en[0].id:"blocked";}renderTabs();convSig="";loadConvs();};
+document.getElementById("manageModal").onclick=(e)=>{if(e.target.id==="manageModal")closeManage();};
 document.getElementById("renameBtn").onclick=rename;
-document.getElementById("exportBtn").onclick=exportData;
+document.getElementById("blockedBtn").onclick=toggleBlockedView;
 document.getElementById("settingsBtn").onclick=openSettings;
 document.getElementById("fsBtn").onclick=toggleFullscreen;
 document.getElementById("themeBtn").onclick=toggleTheme;
@@ -715,9 +1304,14 @@ document.getElementById("saveSettings").onclick=saveSettings;
 document.getElementById("closeSettings").onclick=()=>document.getElementById("settingsModal").classList.remove("show");
 document.getElementById("saveContact").onclick=saveContact;
 document.getElementById("closeContact").onclick=()=>document.getElementById("contactModal").classList.remove("show");
-document.getElementById("tabMessages").onclick=()=>setView("messages");
-document.getElementById("tabContacts").onclick=()=>setView("contacts");
-document.getElementById("search").oninput=()=>{convSig="";loadConvs();};
+document.getElementById("search").oninput=onSearchInput;
+document.getElementById("calBtn").onclick=toggleCal;
+document.getElementById("calPop").addEventListener("click",(e)=>e.stopPropagation());
+document.getElementById("calPrev").onclick=()=>calShift(-1);
+document.getElementById("calNext").onclick=()=>calShift(1);
+document.getElementById("calModeJ").onclick=()=>setCalMode(true);
+document.getElementById("calModeG").onclick=()=>setCalMode(false);
+document.getElementById("calClear").onclick=clearDateFilter;
 document.getElementById("text").oninput=updateCounter;
 document.getElementById("text").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();send();}};
 document.addEventListener("keydown",e=>{if(e.key==="F11"){e.preventDefault();toggleFullscreen();}});
@@ -727,19 +1321,25 @@ document.addEventListener("keydown",e=>{
   if(document.getElementById("palette").classList.contains("show")){document.getElementById("palette").classList.remove("show");return;}
   const cf=document.getElementById("confirmModal");
   if(cf.classList.contains("show")){document.getElementById("confirmNo").click();return;}
+  if(document.getElementById("calPop").classList.contains("show")){closeCal();return;}
+  if(document.getElementById("newMsgModal").classList.contains("show")){closeNewMsg();return;}
+  if(document.getElementById("folderModal").classList.contains("show")){closeFolderSheet();return;}
+  if(document.getElementById("manageModal").classList.contains("show")){closeManage();return;}
   if(selMode){clearSelection();return;}
   if(document.getElementById("chatSearch").classList.contains("show")){hideChatSearch();return;}
   const sm=document.getElementById("settingsModal"),cm=document.getElementById("contactModal");
   if(sm.classList.contains("show")){sm.classList.remove("show");return;}
   if(cm.classList.contains("show")){cm.classList.remove("show");return;}
-  if(blockedView){setBlockedView(false);return;}
+  if(currentTab==="blocked"){selectTab(defaultTab());return;}
   if(active!==null||composing){e.preventDefault();closeThread();return;}
   if(isFs){e.preventDefault();toggleFullscreen();return;}
 });
-document.addEventListener("click",()=>{
+document.addEventListener("click",(e)=>{
   if(menuOpen)closeMenu();
   const p=document.getElementById("palette");
   if(p.classList.contains("show"))p.classList.remove("show");
+  const cp=document.getElementById("calPop");
+  if(cp.classList.contains("show")&&!cp.contains(e.target)&&!document.getElementById("calBtn").contains(e.target))closeCal();
 });
 document.addEventListener("mouseup",()=>{selDrag=false;lastDragId=null;});
 window.addEventListener("scroll",()=>{if(menuOpen)closeMenu();},true);
@@ -778,7 +1378,7 @@ function sendPresence(){
   const num=(composing||view!=="messages")?null:active;
   post("/api/presence",{focused:focused,active:num,last_activity:lastActivity/1000}).catch(()=>{});
 }
-function refreshAll(){loadStatus();if(view==="messages"){convSig="";loadConvs();refreshActive();}else loadContacts();sendPresence();}
+function refreshAll(){loadStatus();convSig="";loadConvs();refreshActive();loadFolders();sendPresence();}
 window.addEventListener("focus",()=>{focused=true;lastActivity=Date.now();refreshAll();});
 window.addEventListener("blur",()=>{focused=false;sendPresence();});
 document.addEventListener("visibilitychange",()=>{focused=!document.hidden;if(!document.hidden)refreshAll();else sendPresence();});
@@ -786,10 +1386,10 @@ window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").addEventLis
 
 function tickLoop(){
   loadStatus();
-  if(view==="messages"){loadConvs();refreshActive();}
+  loadConvs();refreshActive();
   sendPresence();
   setTimeout(tickLoop,REFRESH_MS);
 }
 applyTheme();applyAccent();
-loadStatus();loadConvs();sendPresence();
+loadStatus();loadConvs();loadFolders();sendPresence();
 setTimeout(tickLoop,REFRESH_MS);

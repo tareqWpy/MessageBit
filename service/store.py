@@ -4,7 +4,7 @@ import sqlite3
 import threading
 import time
 
-from core.protocol import format_jalali, number_tail, display_ts
+from core.protocol import format_jalali, number_tail, display_ts, norm_fa, match_span
 
 
 SCHEMA = """
@@ -30,6 +30,16 @@ CREATE TABLE IF NOT EXISTS convmeta (
   blocked INTEGER DEFAULT 0,
   sort_order INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS folders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT,
+  sort_order INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS folder_chats (
+  folder_id INTEGER,
+  number TEXT,
+  PRIMARY KEY (folder_id, number)
+);
 CREATE INDEX IF NOT EXISTS idx_messages_number ON messages(number);
 CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
 """
@@ -40,9 +50,18 @@ class Store:
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        self.fts = self._detect_fts()
         self._migrate()
         self.conn.commit()
         self.lock = threading.Lock()
+
+    def _detect_fts(self):
+        try:
+            self.conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS _fts_probe USING fts5(x, tokenize='trigram')")
+            self.conn.execute("DROP TABLE IF EXISTS _fts_probe")
+            return True
+        except sqlite3.OperationalError:
+            return False
 
     def _migrate(self):
         cols = [r["name"] for r in self.conn.execute("PRAGMA table_info(messages)").fetchall()]
@@ -55,7 +74,35 @@ class Store:
             self.conn.execute("ALTER TABLE convmeta ADD COLUMN blocked INTEGER DEFAULT 0")
         if "sort_order" not in metacols:
             self.conn.execute("ALTER TABLE convmeta ADD COLUMN sort_order INTEGER DEFAULT 0")
+        foldercols = [r["name"] for r in self.conn.execute("PRAGMA table_info(folders)").fetchall()]
+        if "enabled" not in foldercols:
+            self.conn.execute("ALTER TABLE folders ADD COLUMN enabled INTEGER DEFAULT 1")
         self._rekey_received()
+        version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+        if version < 1:
+            self._build_fts()
+            self.conn.execute("PRAGMA user_version = 1")
+
+    def _build_fts(self):
+        if not self.fts:
+            return
+        self.conn.execute("DROP TABLE IF EXISTS msg_fts")
+        self.conn.execute("CREATE VIRTUAL TABLE msg_fts USING fts5(norm, tokenize='trigram')")
+        rows = self.conn.execute("SELECT rowid, content FROM messages WHERE deleted=0").fetchall()
+        self.conn.executemany(
+            "INSERT INTO msg_fts(rowid, norm) VALUES (?,?)",
+            [(r["rowid"], norm_fa(r["content"] or "")) for r in rows],
+        )
+
+    def _fts_add(self, rowid, content):
+        if not self.fts:
+            return
+        try:
+            self.conn.execute(
+                "INSERT INTO msg_fts(rowid, norm) VALUES (?,?)", (rowid, norm_fa(content or ""))
+            )
+        except sqlite3.OperationalError:
+            pass
 
     def _rekey_received(self):
         rows = self.conn.execute(
@@ -95,18 +142,20 @@ class Store:
             if exists:
                 return False
             created = message.get("ts_epoch") or time.time()
-            self.conn.execute(
+            content = message.get("content", "")
+            cur = self.conn.execute(
                 "INSERT INTO messages (id, direction, number, content, ts, created_at, read) "
                 "VALUES (?,?,?,?,?,?,0)",
                 (
                     key,
                     "in",
                     message.get("number", ""),
-                    message.get("content", ""),
+                    content,
                     message.get("ts", ""),
                     created,
                 ),
             )
+            self._fts_add(cur.lastrowid, content)
             self.conn.commit()
             return True
 
@@ -115,11 +164,12 @@ class Store:
         key = "out:" + hashlib.sha1((number + content + str(now)).encode("utf-8")).hexdigest()
         ts = format_jalali(datetime.datetime.fromtimestamp(now))
         with self.lock:
-            self.conn.execute(
+            cur = self.conn.execute(
                 "INSERT INTO messages (id, direction, number, content, ts, created_at, read, status) "
                 "VALUES (?,?,?,?,?,?,1,?)",
                 (key, "out", number, content, ts, now, status),
             )
+            self._fts_add(cur.lastrowid, content)
             self.conn.commit()
         return key
 
@@ -170,7 +220,7 @@ class Store:
             result.append(item)
         return result
 
-    def conversations(self, query=""):
+    def conversations(self, query="", folder=None):
         names = self.contacts_map()
         rows = self.conn.execute(
             "SELECT * FROM messages WHERE deleted=0 ORDER BY created_at DESC"
@@ -219,6 +269,14 @@ class Store:
                 or q in (c["number"] or "").lower()
                 or c["number"] in content_nums
             ]
+        if folder is not None:
+            members = {
+                r["number"]
+                for r in self.conn.execute(
+                    "SELECT number FROM folder_chats WHERE folder_id=?", (folder,)
+                )
+            }
+            items = [c for c in items if c["number"] in members]
         pinned = [c for c in items if c["pinned"] and not c["blocked"]]
         pinned.sort(key=lambda c: (c["sort_order"], -(c["created_at"] or 0)))
         normal = [c for c in items if not c["pinned"] and not c["blocked"]]
@@ -298,6 +356,136 @@ class Store:
         row = self.conn.execute("SELECT blocked FROM convmeta WHERE number=?", (number,)).fetchone()
         return bool(row["blocked"]) if row else False
 
+    def list_folders(self):
+        rows = self.conn.execute(
+            "SELECT f.id, f.name, f.sort_order, f.enabled, "
+            "(SELECT COUNT(*) FROM folder_chats fc WHERE fc.folder_id=f.id) AS count "
+            "FROM folders f ORDER BY f.sort_order, f.id"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_folder_enabled(self, folder_id, enabled):
+        with self.lock:
+            self.conn.execute(
+                "UPDATE folders SET enabled=? WHERE id=?", (1 if enabled else 0, folder_id)
+            )
+            self.conn.commit()
+
+    def reorder_folders(self, ids):
+        with self.lock:
+            for index, fid in enumerate(ids):
+                self.conn.execute("UPDATE folders SET sort_order=? WHERE id=?", (index, int(fid)))
+            self.conn.commit()
+
+    def delete_folders(self, ids):
+        ids = [int(i) for i in ids if i is not None]
+        if not ids:
+            return
+        with self.lock:
+            marks = ",".join("?" for _ in ids)
+            self.conn.execute("DELETE FROM folders WHERE id IN (%s)" % marks, ids)
+            self.conn.execute("DELETE FROM folder_chats WHERE folder_id IN (%s)" % marks, ids)
+            self.conn.commit()
+
+    def create_folder(self, name):
+        with self.lock:
+            order = self.conn.execute(
+                "SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM folders"
+            ).fetchone()["n"]
+            cur = self.conn.execute(
+                "INSERT INTO folders (name, sort_order) VALUES (?,?)", (name, order)
+            )
+            self.conn.commit()
+            return cur.lastrowid
+
+    def rename_folder(self, folder_id, name):
+        with self.lock:
+            self.conn.execute("UPDATE folders SET name=? WHERE id=?", (name, folder_id))
+            self.conn.commit()
+
+    def delete_folder(self, folder_id):
+        with self.lock:
+            self.conn.execute("DELETE FROM folders WHERE id=?", (folder_id,))
+            self.conn.execute("DELETE FROM folder_chats WHERE folder_id=?", (folder_id,))
+            self.conn.commit()
+
+    def add_to_folder(self, folder_id, number):
+        with self.lock:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO folder_chats (folder_id, number) VALUES (?,?)",
+                (folder_id, number),
+            )
+            self.conn.commit()
+
+    def remove_from_folder(self, folder_id, number):
+        with self.lock:
+            self.conn.execute(
+                "DELETE FROM folder_chats WHERE folder_id=? AND number=?", (folder_id, number)
+            )
+            self.conn.commit()
+
+    def folders_for(self, number):
+        rows = self.conn.execute(
+            "SELECT folder_id FROM folder_chats WHERE number=?", (number,)
+        ).fetchall()
+        return [r["folder_id"] for r in rows]
+
+    def search_messages(self, query, after=None, before=None, cursor=None, limit=30):
+        needle = norm_fa(query or "")
+        if not needle.strip():
+            return {"results": [], "next_cursor": None}
+        names = self.contacts_map()
+        blocked = {r["number"] for r in self.conn.execute("SELECT number FROM convmeta WHERE blocked=1")}
+        conds = ["m.deleted=0"]
+        params = []
+        use_fts = self.fts and len(needle) >= 3
+        if use_fts:
+            base = ("SELECT m.id, m.number, m.content, m.created_at, m.ts, m.direction "
+                    "FROM msg_fts f JOIN messages m ON m.rowid=f.rowid")
+            conds.insert(0, "f.norm MATCH ?")
+            params.append('"' + needle.replace('"', '""') + '"')
+        else:
+            base = "SELECT m.id, m.number, m.content, m.created_at, m.ts, m.direction FROM messages m"
+        if after is not None:
+            conds.append("m.created_at>=?")
+            params.append(float(after))
+        if before is not None:
+            conds.append("m.created_at<?")
+            params.append(float(before))
+        if cursor is not None:
+            conds.append("m.created_at<?")
+            params.append(float(cursor))
+        sql = base + " WHERE " + " AND ".join(conds) + " ORDER BY m.created_at DESC"
+        rows = []
+        if use_fts:
+            cur = self.conn.execute(sql + " LIMIT ?", params + [limit + 1])
+            rows = cur.fetchall()
+        else:
+            for row in self.conn.execute(sql, params):
+                if needle in norm_fa(row["content"] or ""):
+                    rows.append(row)
+                    if len(rows) > limit:
+                        break
+        has_more = len(rows) > limit
+        rows = rows[:limit]
+        results = []
+        for row in rows:
+            start, length = match_span(row["content"] or "", query)
+            results.append({
+                "id": row["id"],
+                "number": row["number"],
+                "name": names.get(row["number"], ""),
+                "content": row["content"],
+                "mstart": start,
+                "mlen": length,
+                "ts": display_ts(row["ts"], row["created_at"]),
+                "created_at": row["created_at"],
+                "direction": row["direction"],
+                "blocked": 1 if row["number"] in blocked else 0,
+            })
+        next_cursor = rows[-1]["created_at"] if (rows and has_more) else None
+        return {"results": results, "next_cursor": next_cursor}
+
     def delete_conversation(self, number):
         with self.lock:
             self.conn.execute("UPDATE messages SET deleted=1 WHERE number=?", (number,))
@@ -350,9 +538,3 @@ class Store:
         with self.lock:
             self.conn.execute("DELETE FROM contacts WHERE number=?", (number,))
             self.conn.commit()
-
-    def export_all(self):
-        rows = self.conn.execute(
-            "SELECT direction, number, content, ts, created_at FROM messages ORDER BY created_at ASC"
-        ).fetchall()
-        return [dict(row) for row in rows]

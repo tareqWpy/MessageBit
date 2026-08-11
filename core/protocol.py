@@ -356,6 +356,66 @@ def normalize_sent(raw):
     return result
 
 
+def _build_norm_table():
+    table = {}
+    pairs = [
+        ("ي", "ی"), ("ى", "ی"), ("ك", "ک"),
+        ("أ", "ا"), ("إ", "ا"), ("آ", "ا"),
+        ("ٱ", "ا"), ("ة", "ه"), ("ۀ", "ه"),
+    ]
+    for src, dst in pairs:
+        table[src] = dst
+    for i in range(10):
+        table[chr(0x06F0 + i)] = str(i)
+        table[chr(0x0660 + i)] = str(i)
+    return table
+
+
+_NORM_TABLE = _build_norm_table()
+_NORM_DROP = (
+    {"‌", "‍", "‎", "‏", "ـ", "﻿", "ٰ"}
+    | {chr(c) for c in range(0x064B, 0x0653)}
+)
+
+
+def _norm_char(ch):
+    if ch in _NORM_DROP:
+        return ""
+    if ch in _NORM_TABLE:
+        return _NORM_TABLE[ch]
+    return ch.lower()
+
+
+def norm_map(text):
+    out = []
+    idx = []
+    for i, ch in enumerate(text or ""):
+        mapped = _norm_char(ch)
+        if not mapped:
+            continue
+        for piece in mapped:
+            out.append(piece)
+            idx.append(i)
+    return "".join(out), idx
+
+
+def norm_fa(text):
+    return norm_map(text)[0]
+
+
+def match_span(content, query):
+    norm, idx = norm_map(content)
+    needle = norm_fa(query)
+    if not needle:
+        return (-1, 0)
+    pos = norm.find(needle)
+    if pos < 0:
+        return (-1, 0)
+    start = idx[pos]
+    last = idx[pos + len(needle) - 1]
+    return (start, last + 1 - start)
+
+
 def number_tail(value):
     digits = "".join(ch for ch in str(value) if ch.isdigit())
     return digits[-9:] if len(digits) >= 9 else digits

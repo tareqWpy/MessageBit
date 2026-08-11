@@ -16,6 +16,8 @@ from core.protocol import (
     send_succeeded,
     expand_ids,
     to_intl,
+    norm_fa,
+    match_span,
 )
 from core.mock import MockModem
 from service.store import Store
@@ -213,6 +215,100 @@ def test_delete_message_tombstone_hides_and_prevents_resurrection():
         # modem still has it -> next poll re-adds -> must stay hidden (tombstone dedupe)
         assert store.add_received(m) is False
         assert store.thread("0912") == []
+
+
+def test_norm_fa_unifies_variants():
+    assert norm_fa("كيك") == norm_fa("کیک")
+    assert norm_fa("۱۲۳") == "123"
+    assert norm_fa("می‌روم") == "میروم"
+
+
+def test_match_span_maps_to_original_text():
+    text = "سلام، می‌روم خانه"
+    start, length = match_span(text, "میروم")
+    assert start >= 0
+    assert text[start:start + length] == "می‌روم"
+    assert match_span(text, "نیست")[0] == -1
+
+
+def _seed_search_store(store):
+    base = 1_700_000_000
+    rows = [
+        ("0911", "سلام خوبی", 0),
+        ("0911", "قرار فردا ساعت پنج", 50),
+        ("0912", "سلام دوست من", 100),
+        ("0913", "سلام از بلاک", 200),
+    ]
+    for i, (num, txt, off) in enumerate(rows):
+        store.add_received({"id": str(i), "number": num, "content": txt,
+                            "ts": "1403/01/01 10:00", "ts_epoch": base + off})
+    return base
+
+
+def test_search_finds_across_all_chats_and_bolds():
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(os.path.join(d, "t.db"))
+        _seed_search_store(store)
+        res = store.search_messages("سلام")["results"]
+        assert len(res) == 3
+        for r in res:
+            seg = r["content"][r["mstart"]:r["mstart"] + r["mlen"]]
+            assert seg == "سلام"
+
+
+def test_search_includes_blocked_chats():
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(os.path.join(d, "t.db"))
+        _seed_search_store(store)
+        store.set_blocked("0913", True)
+        nums = {r["number"] for r in store.search_messages("سلام")["results"]}
+        assert "0913" in nums
+        assert any(r["blocked"] for r in store.search_messages("سلام")["results"])
+
+
+def test_folders_filter_and_delete_keeps_chats():
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(os.path.join(d, "t.db"))
+        for i, num in enumerate(["0911", "0912", "0913"]):
+            store.add_received({"id": str(i), "number": num, "content": "x",
+                                "ts": "1403/01/01 10:00", "ts_epoch": 1700000000 + i})
+        fid = store.create_folder("کار")
+        store.add_to_folder(fid, "0911")
+        store.add_to_folder(fid, "0913")
+        assert store.list_folders()[0]["count"] == 2
+        assert sorted(c["number"] for c in store.conversations(folder=fid)) == ["0911", "0913"]
+        assert store.folders_for("0911") == [fid]
+        store.remove_from_folder(fid, "0913")
+        assert [c["number"] for c in store.conversations(folder=fid)] == ["0911"]
+        store.delete_folder(fid)
+        assert store.list_folders() == []
+        assert len(store.conversations()) == 3
+
+
+def test_folder_enable_reorder_bulk_delete():
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(os.path.join(d, "t.db"))
+        a = store.create_folder("A")
+        b = store.create_folder("B")
+        c = store.create_folder("C")
+        store.reorder_folders([c, a, b])
+        assert [f["name"] for f in store.list_folders()] == ["C", "A", "B"]
+        store.set_folder_enabled(a, False)
+        assert [f for f in store.list_folders() if f["id"] == a][0]["enabled"] == 0
+        store.delete_folders([a, b])
+        assert [f["name"] for f in store.list_folders()] == ["C"]
+
+
+def test_search_pagination_and_date_filter():
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(os.path.join(d, "t.db"))
+        base = _seed_search_store(store)
+        p1 = store.search_messages("سلام", limit=2)
+        assert len(p1["results"]) == 2 and p1["next_cursor"] is not None
+        p2 = store.search_messages("سلام", limit=2, cursor=p1["next_cursor"])
+        assert len(p2["results"]) == 1 and p2["next_cursor"] is None
+        only_late = store.search_messages("سلام", after=base + 150)["results"]
+        assert [r["number"] for r in only_late] == ["0913"]
 
 
 def test_delete_conversation_tombstone_no_resurrection():

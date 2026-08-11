@@ -15,19 +15,22 @@
         <div class="tools">
           <button class="icon-btn" id="themeBtn" title="روشن/تاریک"></button>
           <button class="icon-btn" id="paletteBtn" title="رنگ برنامه"></button>
+          <button class="icon-btn" id="blockedBtn" title="مسدودشده‌ها"></button>
           <button class="icon-btn" id="fsBtn" title="تمام صفحه"></button>
-          <button class="icon-btn" id="exportBtn" title="خروجی پشتیبان"></button>
           <button class="icon-btn" id="settingsBtn" title="تنظیمات"></button>
         </div>
       </div>
-      <div class="tabs">
-        <div class="tab active" id="tabMessages">گفتگوها</div>
-        <div class="tab" id="tabContacts">مخاطبین</div>
-      </div>
+      <div class="tabs" id="tabs" style="display:none"></div>
     </div>
-    <div class="searchbar" id="searchWrap"><input id="search" placeholder="جستجو در گفتگوها و متن پیام‌ها…"></div>
+    <div class="searchbar" id="searchWrap">
+      <div class="search-input">
+        <input id="search" placeholder="جستجو در گفتگوها و متن پیام‌ها…">
+        <button class="cal-btn" id="calBtn" title="فیلتر تاریخ"></button>
+      </div>
+      <div class="date-chip" id="dateChip" style="display:none"></div>
+    </div>
     <div class="list" id="list"></div>
-    <div class="side-foot"><button class="btn" id="footBtn">پیام جدید</button></div>
+    <button class="fab" id="fab" title="پیام جدید"></button>
   </div>
 
   <div class="main">
@@ -65,11 +68,13 @@
     <div class="field"><label>نگه‌داشتن چند پیام ارسالی روی مودم</label><input id="s_keepsent" type="number" min="0"></div>
     <div class="field"><label>نوتیف بعد از چند ثانیه بی‌فعالیتی (حتی داخل همان چت)</label><input id="s_idle" type="number" min="0"></div>
     <div class="field rowf"><label>حذف خودکار دریافتی از مودم</label>
-      <span class="switch"><input type="checkbox" id="s_autodel"><span class="slider"></span></span></div>
+      <label class="switch"><input type="checkbox" id="s_autodel"><span class="slider"></span></label></div>
     <div class="field rowf"><label>مدیریت خودکار صندوق ارسالی</label>
-      <span class="switch"><input type="checkbox" id="s_drainout"><span class="slider"></span></span></div>
+      <label class="switch"><input type="checkbox" id="s_drainout"><span class="slider"></span></label></div>
     <div class="field rowf"><label>پخش صدا هنگام نوتیف</label>
-      <span class="switch"><input type="checkbox" id="s_sound"><span class="slider"></span></span></div>
+      <label class="switch"><input type="checkbox" id="s_sound"><span class="slider"></span></label></div>
+    <div class="field rowf"><label>نمایش تب «همه چت‌ها»</label>
+      <label class="switch"><input type="checkbox" id="s_showall"><span class="slider"></span></label></div>
     <div class="note" id="restartNote"></div>
     <div class="modal-foot">
       <button class="btn" id="saveSettings">ذخیره</button>
@@ -90,6 +95,40 @@
   </div>
 </div>
 
+<div class="modal-bg" id="newMsgModal">
+  <div class="modal sheet">
+    <div class="sheet-panes" id="pmPanes">
+      <div class="sheet-pane list">
+        <div class="sheet-head">پیام جدید</div>
+        <div class="sheet-search"><input id="pickSearch" placeholder="جستجوی مخاطب…"></div>
+        <div class="sheet-list" id="pickList"></div>
+      </div>
+      <div class="sheet-pane add">
+        <div class="sheet-head with-back"><button class="s-back" id="pmBack"></button><span>مخاطب جدید</span></div>
+        <div class="sheet-form">
+          <div class="field"><label>نام</label><input id="pm_name"></div>
+          <div class="field"><label>شماره</label><input id="pm_number" type="text" inputmode="tel" style="direction:ltr;text-align:right"></div>
+          <button class="btn" id="pmSave">ذخیره</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="folderModal">
+  <div class="modal sheet">
+    <div class="sheet-head">افزودن به پوشه</div>
+    <div class="sheet-list" id="folderList"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="manageModal">
+  <div class="modal sheet">
+    <div class="sheet-head">مدیریت پوشه‌ها</div>
+    <div class="sheet-list" id="manageList"></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="confirmModal">
   <div class="modal sm">
     <h2 id="confirmTitle">تأیید</h2>
@@ -107,6 +146,22 @@
 </div>
 
 <div class="island" id="island"><div id="islandInner" style="display:flex;align-items:center;gap:10px"></div></div>
+<div class="calpop" id="calPop">
+  <div class="cal-top">
+    <div class="cal-modes">
+      <button class="cal-mode" id="calModeJ">شمسی</button>
+      <button class="cal-mode" id="calModeG">میلادی</button>
+    </div>
+    <button class="cal-clear" id="calClear">پاک کردن</button>
+  </div>
+  <div class="cal-nav">
+    <button class="cal-arrow" id="calPrev" aria-label="ماه قبل"></button>
+    <span class="cal-label" id="calLabel"></span>
+    <button class="cal-arrow" id="calNext" aria-label="ماه بعد"></button>
+  </div>
+  <div class="cal-week" id="calWeek"></div>
+  <div class="cal-grid" id="calGrid"></div>
+</div>
 <div class="ctx-menu" id="ctxMenu"></div>
 <div class="toast" id="toast"></div>
 
