@@ -71,11 +71,14 @@ const ACCENTS=[
 ];
 function systemDark(){return window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;}
 function effTheme(){const s=localStorage.getItem("mb_theme");return s?s:(systemDark()?"dark":"light");}
+function syncNativeTheme(){
+  post("/api/theme",{theme:effTheme(),accent:currentAccent()}).catch(()=>{});
+}
 function applyTheme(){
   const t=effTheme();
   document.documentElement.setAttribute("data-theme",t);
   document.getElementById("themeBtn").innerHTML=t==="dark"?SVG.sun:SVG.moon;
-  post("/api/theme",{theme:t}).catch(()=>{});
+  syncNativeTheme();
 }
 function toggleTheme(){
   const next=effTheme()==="dark"?"light":"dark";
@@ -87,6 +90,7 @@ function applyAccent(){
   const a=ACCENTS.find(x=>x.b===b)||ACCENTS[0];
   document.documentElement.style.setProperty("--accent",a.b);
   document.documentElement.style.setProperty("--accent2",a.d);
+  syncNativeTheme();
 }
 function buildSwatches(){
   const box=document.getElementById("swatches");box.innerHTML="";
@@ -1244,8 +1248,12 @@ async function openSettings(){
   document.getElementById("s_autodel").checked=!!s.auto_delete;
   document.getElementById("s_drainout").checked=!!s.drain_outbox;
   document.getElementById("s_sound").checked=s.notify_sound!==false;
+  document.getElementById("s_customnotif").checked=s.notify_custom!==false;
+  document.getElementById("s_notifdur").value=(s.notify_duration!=null?s.notify_duration:6);
+  const _pos=s.notify_position||"top-right";
+  const _rb=document.querySelector('input[name="notifpos"][value="'+_pos+'"]');
+  if(_rb)_rb.checked=true;
   document.getElementById("s_showall").checked=showAllTab();
-  document.getElementById("restartNote").textContent="";
   document.getElementById("settingsModal").classList.add("show");
 }
 async function saveSettings(){
@@ -1258,13 +1266,15 @@ async function saveSettings(){
     idle_notify_seconds:parseInt(document.getElementById("s_idle").value)||0,
     auto_delete:document.getElementById("s_autodel").checked,
     drain_outbox:document.getElementById("s_drainout").checked,
-    notify_sound:document.getElementById("s_sound").checked
+    notify_sound:document.getElementById("s_sound").checked,
+    notify_custom:document.getElementById("s_customnotif").checked,
+    notify_duration:Math.min(30,Math.max(2,parseInt(document.getElementById("s_notifdur").value)||6)),
+    notify_position:(document.querySelector('input[name="notifpos"]:checked')||{}).value||"top-right"
   };
   const pass=document.getElementById("s_pass").value;
   if(pass)body.modem_pass=pass;
-  const r=await post("/api/settings",body);
-  if(r.restart_required)document.getElementById("restartNote").textContent="تغییر IP/رمز پس از بستن و باز کردن برنامه اعمال می‌شود.";
-  else document.getElementById("settingsModal").classList.remove("show");
+  await post("/api/settings",body);
+  document.getElementById("settingsModal").classList.remove("show");
   toast("ذخیره شد");
 }
 
@@ -1379,6 +1389,19 @@ function sendPresence(){
   post("/api/presence",{focused:focused,active:num,last_activity:lastActivity/1000}).catch(()=>{});
 }
 function refreshAll(){loadStatus();convSig="";loadConvs();refreshActive();loadFolders();sendPresence();}
+window.openChatFromNotif=function(number){
+  try{
+    number=String(number||"");
+    if(!number)return;
+    if(typeof searchActive!=="undefined"&&searchActive){
+      const sb=document.querySelector(".searchbar input");
+      if(sb)sb.value="";
+      exitSearch();
+    }
+    focused=true;lastActivity=Date.now();
+    openThread(number);
+  }catch(e){}
+};
 window.addEventListener("focus",()=>{focused=true;lastActivity=Date.now();refreshAll();});
 window.addEventListener("blur",()=>{focused=false;sendPresence();});
 document.addEventListener("visibilitychange",()=>{focused=!document.hidden;if(!document.hidden)refreshAll();else sendPresence();});

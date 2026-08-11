@@ -44,7 +44,8 @@ messagebit/
   version.py            APP_NAME / APP_VERSION / AUMID  (نسخه با make_version.py ست می‌شود)
   config.py             تنظیمات، DEFAULTS، مسیرهای %APPDATA%\MessageBit، مهاجرت از پوشه‌ی قدیمی mifi-sms
   app.py                نقطه‌ی ورود: سرور uvicorn (ترد) + poller + پنجره‌ی pywebview + tray + titlebar/theme بومی
-  notify.py             اعلان toast ویندوز (winotify → win11toast)، ثبت AUMID، آیکن
+  notify.py             اعلان toast ویندوز (winotify → win11toast)، ثبت AUMID، آیکن — حالا فقط fallback
+  notifier.py           نوتیف سفارشی: مدیریت پنجره‌ی دوم، push با evaluate_js، هندسه‌ی گوشه‌ی راست‌پایین با DPI، NotifyApi
   probe.py              ابزار خط‌فرمان فاز صفر (dump خام مودم، تست ارسال/حذف)
   make_icons.py         ساخت icon.ico/png از assets/source.png
   make_version.py       نوشتن version.py + version_info.txt از آرگومان نسخه
@@ -58,6 +59,7 @@ messagebit/
   ui/
     server.py           همه‌ی endpointهای FastAPI + سرو قالب و استاتیک
     templates/index.html  قالب HTML رابط (RTL) — فقط __TOKEN__/__APP_NAME__/__VERSION__ سمت سرور جایگزین می‌شود
+    templates/notify.html قالب toast سفارشی (CSS/JS درون‌خطی، کارت‌های گروه‌شده، window.pushNotif، گزارش ارتفاع به پایتون)
     static/style.css      استایل تم روشن/تاریک
     static/app.js         کل منطق رابط تک‌صفحه‌ای (بدون فریم‌ورک، Vanilla JS)
   tests/test_core.py    ۵۱ تست قراردادی (pytest)
@@ -126,28 +128,36 @@ build.bat 1.6.1               ساخت exe (uv sync → make_version → pyinsta
 
 ---
 
-## ۹. نوتیفیکیشن — تمرکز بعدی
+## ۹. نوتیفیکیشن — نوتیف سفارشی سبک تلگرام (پیاده‌سازی‌شده)
 
-**وضعیت فعلی:**
+نوتیف اصلی حالا کارتِ سفارشیِ گوشه‌ی صفحه است؛ toast ویندوز فقط fallback شده. جزئیات کامل در «پیاده‌سازی‌شده» پایین‌تر.
 
-- فایل `notify.py`: تابع `notify(title, message, sound=True)`. دو بک‌اند به‌ترتیب امتحان می‌شوند: `winotify` (اصلی)، بعد `win11toast`. اگر هیچ‌کدام نبود، fallback فقط یک بوق (`winsound.MessageBeep`). AUMID (`MessageBit.App`) در رجیستری ثبت می‌شود تا نام/آیکن درست در toast ویندوز بیاید. آیکن از `%APPDATA%\MessageBit\icon.png` استفاده می‌شود.
+**زیرساخت toast ویندوز (fallback):**
+
+- فایل `notify.py`: تابع `notify(title, message, sound=True)`. دو بک‌اند به‌ترتیب امتحان می‌شوند: `winotify` (اصلی)، بعد `win11toast`. اگر هیچ‌کدام نبود، fallback فقط یک بوق (`winsound.MessageBeep`). AUMID (`MessageBit.App`) در رجیستری ثبت می‌شود تا نام/آیکن درست در toast ویندوز بیاید. آیکن از `%APPDATA%\MessageBit\icon.png` استفاده می‌شود. فقط وقتی صدا زده می‌شود که custom در دسترس نباشد.
 - منطق «کِی نوتیف بده» در `app.py → build_context → on_new(messages)` است که poller هنگام رسیدن پیام جدید صدا می‌زند. برای هر پیام:
   - `should_suppress(focused, active_number, target_number, idle_seconds, threshold, presence_age)` از `service/presence.py`: اگر کاربر همین الان حاضر است و همان چت باز است و بی‌کار نبوده، نوتیف را سرکوب می‌کند.
   - علاوه بر آن، `store.is_muted(number)` و `store.is_blocked(number)` هم سرکوب می‌کنند.
 - «حضور» از سمت رابط با `/api/presence` (focused/active/last_activity) و در ویندوز با `win_probe` (فوکوس پنجره + idle سیستم با GetLastInputInfo) تشخیص داده می‌شود.
 - تنظیمات مرتبط در `config.py`: `notify_sound` (پیش‌فرض true)، `idle_notify_seconds` (پیش‌فرض ۳۰ — بعد از این مدت بی‌فعالیتی حتی داخل همان چت هم نوتیف می‌دهد).
 
-**محدودیت‌ها / بحث‌های باز:**
+**پیاده‌سازی‌شده (نوتیف سفارشی سبک تلگرام):**
 
-- تلگرام دسکتاپ به‌طور پیش‌فرض نوتیف **سفارشی خودش** (یک پنجره‌ی بدون‌فریم گوشه‌ی صفحه) را رسم می‌کند، نه toast ویندوز. مزیت: کنترل کامل ظاهر/رفتار (آواتار، دکمه‌ی Reply/Mute، انیمیشن)؛ عیب: در Action Center تاریخچه نمی‌ماند. برای MessageBit هم یک نوتیف سفارشیِ درون‌برنامه‌ای (پنجره‌ی pywebview کوچک بدون فریم) شدنی است.
-- گزارش تحویل واقعی هنوز نیست، پس نوتیفِ «تحویل شد» فعلاً ممکن نیست.
+معماری: یک **پنجره‌ی دوم pywebview** بدون‌فریم، always-on-top، مخفی هنگام شروع، که صفحه‌ی `/notify` (قالب `notify.html`) را نشان می‌دهد. مستقل از پنجره‌ی اصلی است، پس حتی وقتی برنامه در tray/مینیمایز باشد هم نمایش داده می‌شود.
 
-**ایده‌هایی که احتمالاً می‌خواهیم رویشان کار کنیم (در چت جدید مشخص می‌شود):**
+- **مسیر رخداد:** `poller → on_new(messages)` در `app.py`. برای هر پیام (پس از عبور از فیلترهای موجود `should_suppress`/`is_muted`/`is_blocked`) `notifier.push(number, name, text, ts)` صدا می‌شود. اگر custom در دسترس نبود (غیرویندوز، یا webview هنوز آماده نیست، یا `notify_custom=False`)، fallback به `notify()` (toast ویندوز) می‌رود. صدا فقط یک‌بار پخش می‌شود.
+- **`notifier.py`:** `Notifier.push` با `window.evaluate_js("window.pushNotif({...})")` کارت را به صفحه می‌فرستد. صفحه هنگام هر تغییر، ارتفاع/عرض CSS خود را با `pywebview.api.resize(w,h)` گزارش می‌دهد؛ `Notifier.place` مختصات گوشه‌ی راست‌پایینِ work area را با اسکیل DPI حساب و پنجره را resize/move/show می‌کند. خالی‌شدن پشته → `api.hide`.
+- **گروه‌بندی بر اساس فرستنده:** چند پیام از یک شماره در یک کارت جمع می‌شوند («N پیام جدید»، آخرین متن به‌عنوان preview، تایمر ری‌ست). منطق گروه‌بندی داخل JS در `notify.html` است.
+- **اکشن‌ها:** کلیک روی کارت → `pywebview.api.open_chat(number)` → `Notifier.open_chat` پنجره‌ی اصلی را show/foreground و `window.openChatFromNotif(number)` (در `app.js`) را صدا می‌زند که در صورت لزوم از سرچ خارج و `openThread(number)` را باز می‌کند. دکمه‌ی ✕ فقط همان کارت را می‌بندد. auto-dismiss طبق `notify_duration`.
+- **آواتار/تم:** همان `colorFor`/`initial` و متغیرهای CSS تم؛ تم فعلی از `ui_state["theme"]` در payload می‌رود.
+- **جلوگیری از دزدیدن فوکوس/تسک‌بار:** `style_notify_window` روی hwnd پنجره‌ی نوتیف `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` ست می‌کند (پنهان از taskbar و alt-tab، بدون فعال‌سازی هنگام show).
+- **تنظیمات:** `notify_custom` (پیش‌فرض true) و `notify_duration` (پیش‌فرض ۶ث) در `config.py` و در مدال تنظیمات رابط. با اشتراک همان dict کانفیگ بین سرور و Notifier، تغییرات بدون restart اعمال می‌شوند.
 
-- نوتیف سفارشیِ گوشه‌ی صفحه به سبک تلگرام (مستقل از toast ویندوز)، با آواتار و متن و شاید دکمه‌ی سریع.
-- گروه‌بندی/جمع‌کردن چند پیام همزمان در یک نوتیف.
-- کلیک روی نوتیف → باز کردن همان چت.
-- تنظیمات ریزتر نوتیف (روشن/خاموش کلی، پیش‌نمایش متن، صدا).
+**نکات باز / برای تست روی ویندوز:**
+
+- هندسه‌ی پنجره روی مانیتور چندگانه/مقیاس DPI بالا فقط روی مانیتور اصلی و با مدل «مختصات فیزیکی WinForms» تنظیم شده. اگر روی دستگاه هدف کارت کمی جابه‌جا/کوچک‌بزرگ بود، تنها نقطه‌ی تیون `Notifier.place` و `_dpi_scale` در `notifier.py` است. (روی لینوکس قابل‌تست نیست؛ لایه‌ی سرور/JS تست شده.)
+- گزارش تحویل واقعی هنوز نیست، پس نوتیفِ «تحویل شد» همچنان ممکن نیست.
+- ایده‌های بعدی در صورت نیاز: دکمه‌ی Reply سریع درون کارت، انتخاب گوشه‌ی نمایش، صدای سفارشی.
 
 ---
 

@@ -20,8 +20,8 @@ def assets_base():
     return getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def render_index(token):
-    path = os.path.join(assets_base(), "ui", "templates", "index.html")
+def _render_template(name, token):
+    path = os.path.join(assets_base(), "ui", "templates", name)
     with open(path, "r", encoding="utf-8") as handle:
         html = handle.read()
     return (
@@ -29,6 +29,14 @@ def render_index(token):
         .replace("__APP_NAME__", APP_NAME)
         .replace("__VERSION__", APP_VERSION)
     )
+
+
+def render_index(token):
+    return _render_template("index.html", token)
+
+
+def render_notify(token):
+    return _render_template("notify.html", token)
 
 
 class SendBody(BaseModel):
@@ -73,6 +81,10 @@ def create_app(ctx):
     def index():
         return render_index(token)
 
+    @app.get("/notify", response_class=HTMLResponse)
+    def notify_page():
+        return render_notify(token)
+
     @app.get("/static/{name}")
     def static_file(name: str):
         safe = os.path.basename(name)
@@ -81,7 +93,8 @@ def create_app(ctx):
             return JSONResponse({"error": "not found"}, status_code=404)
         path = os.path.join(assets_base(), "ui", "static", safe)
         if os.path.exists(path):
-            return FileResponse(path, media_type=STATIC_TYPES[ext])
+            return FileResponse(path, media_type=STATIC_TYPES[ext],
+                                headers={"Cache-Control": "no-cache"})
         return JSONResponse({"error": "not found"}, status_code=404)
 
     @app.get("/fonts/{name}")
@@ -302,7 +315,7 @@ def create_app(ctx):
 
     @app.get("/api/settings")
     def get_settings():
-        keys = ["modem_ip", "modem_user", "poll_interval", "auto_delete", "keep_on_device", "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound"]
+        keys = ["modem_ip", "modem_user", "poll_interval", "auto_delete", "keep_on_device", "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound", "notify_custom", "notify_duration", "notify_position"]
         return {key: config.get(key) for key in keys}
 
     @app.post("/api/settings")
@@ -311,7 +324,7 @@ def create_app(ctx):
 
         incoming = await request.json()
         merged = dict(config)
-        for key in ["modem_ip", "modem_user", "modem_pass", "poll_interval", "auto_delete", "keep_on_device", "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound"]:
+        for key in ["modem_ip", "modem_user", "modem_pass", "poll_interval", "auto_delete", "keep_on_device", "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound", "notify_custom", "notify_duration", "notify_position"]:
             if key in incoming and incoming[key] != "":
                 merged[key] = incoming[key]
         saved = appconfig.save(merged)
@@ -329,6 +342,9 @@ def create_app(ctx):
         data = await request.json()
         theme = "light" if str(data.get("theme")) == "light" else "dark"
         ui_state["theme"] = theme
+        accent = data.get("accent")
+        if isinstance(accent, str) and accent.startswith("#") and len(accent) in (4, 7):
+            ui_state["accent"] = accent
         apply = ui_state.get("apply_theme")
         if apply:
             try:

@@ -16,7 +16,11 @@ from service.poller import Poller
 from service.presence import should_suppress, attending
 from ui.server import create_app
 from notify import notify
+from notifier import Notifier, NotifyApi
 from version import APP_NAME, APP_VERSION
+
+
+NOTIFY_WINDOW_TITLE = "MessageBitNotify"
 
 
 log = logging.getLogger("messagebit.app")
@@ -84,8 +88,12 @@ def _get_own_hwnd():
     def _cb(hwnd, _lparam):
         wpid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
-        if wpid.value == pid and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
-            found.append(hwnd)
+        length = user32.GetWindowTextLengthW(hwnd)
+        if wpid.value == pid and user32.IsWindowVisible(hwnd) and length > 0:
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            if buf.value != NOTIFY_WINDOW_TITLE:
+                found.append(hwnd)
         return True
 
     user32.EnumWindows(WNDENUMPROC(_cb), 0)
@@ -199,6 +207,39 @@ def style_titlebar(ui_state):
     log.info("titlebar styled (%s)", ui_state.get("theme") or "dark")
 
 
+def style_notify_window(notifier):
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+
+        hwnd = 0
+        for _ in range(80):
+            hwnd = user32.FindWindowW(None, NOTIFY_WINDOW_TITLE)
+            if hwnd:
+                break
+            time.sleep(0.1)
+        if not hwnd:
+            log.warning("notify window not found for styling")
+            return
+        gwl_exstyle = -20
+        ws_ex_toolwindow = 0x00000080
+        ws_ex_noactivate = 0x08000000
+        current = user32.GetWindowLongW(hwnd, gwl_exstyle)
+        user32.SetWindowLongW(hwnd, gwl_exstyle, current | ws_ex_toolwindow | ws_ex_noactivate)
+        notifier.set_hwnd(hwnd)
+        log.info("notify window styled")
+    except Exception:
+        log.warning("notify window styling failed", exc_info=True)
+
+
 def setup_logging():
     handlers = [logging.FileHandler(appconfig.log_path(), encoding="utf-8")]
     if sys.stdout is not None:
@@ -252,6 +293,9 @@ def build_context():
     ui_state["probe"] = probe
     ui_state["attending_now"] = attending_now
 
+    notifier = Notifier(cfg, ui_state)
+    ui_state["notifier"] = notifier
+
     def on_new(messages):
         contacts = store.contacts_map()
         focused, idle_seconds = probe()
@@ -274,7 +318,14 @@ def build_context():
             name = contacts.get(number, number) or "ناشناس"
             body = message.get("content", "")
             log.info("notifying new message from %s", name)
-            notify("{}".format(name), body[:150], sound=cfg.get("notify_sound", True))
+            delivered = False
+            try:
+                delivered = notifier.push(number, name, body[:200], message.get("ts"))
+            except Exception:
+                log.warning("custom notify failed", exc_info=True)
+                delivered = False
+            if not delivered:
+                notify("{}".format(name), body[:150], sound=cfg.get("notify_sound", True))
 
     poller = Poller(
         modem,
@@ -424,6 +475,37 @@ def main():
             WINDOW_TITLE, url, width=1040, height=720, min_size=(900, 560), js_api=Api()
         )
         state["window"] = window
+
+        notifier = ui_state.get("notifier")
+        if notifier is not None:
+            try:
+                notify_window = webview.create_window(
+                    NOTIFY_WINDOW_TITLE, url + "/notify",
+                    width=360, height=88, min_size=(120, 1),
+                    frameless=True, on_top=True, hidden=True, resizable=False,
+                    background_color="#1f2c34", js_api=NotifyApi(notifier),
+                )
+                notifier.set_window(notify_window)
+                notifier.set_main(window, open_window)
+
+                def _on_notify_loaded():
+                    notifier.ready = True
+                    try:
+                        notify_window.hide()
+                    except Exception:
+                        pass
+                    notifier._visible = False
+                    log.info("notify window ready")
+
+                try:
+                    notify_window.events.loaded += _on_notify_loaded
+                except Exception:
+                    notifier.ready = True
+                threading.Thread(
+                    target=lambda: style_notify_window(notifier), daemon=True
+                ).start()
+            except Exception:
+                log.warning("notify window creation failed", exc_info=True)
 
         def on_closing():
             ui_state["hidden"] = True
