@@ -205,3 +205,4 @@ dist-ssr
 
 # Ruff formatter
 .ruff_cache
+HANDOFF.md
