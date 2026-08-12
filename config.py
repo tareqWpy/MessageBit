@@ -22,6 +22,7 @@ def _config_path():
 
 
 DEFAULTS = {
+    "language": "fa",
     "modem_ip": "192.168.1.1",
     "modem_user": "admin",
     "modem_pass": "admin",

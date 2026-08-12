@@ -38,9 +38,13 @@ button,input,textarea{font-family:inherit}
 .icon-btn svg{width:21px;height:21px;display:block}
 .tabs{display:flex;margin-top:10px;gap:2px;overflow-x:auto;align-items:stretch;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tab{flex:0 0 auto;text-align:center;padding:9px 14px;cursor:pointer;color:var(--muted);font-size:13px;
-  font-weight:600;border-bottom:3px solid transparent;transition:.15s;white-space:nowrap;user-select:none}
+.tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;text-align:center;padding:9px 14px;cursor:pointer;
+  color:var(--muted);font-size:13px;font-weight:600;border-bottom:3px solid transparent;transition:.15s;
+  white-space:nowrap;user-select:none}
 .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-badge{background:var(--accent);color:#fff;border-radius:20px;font-size:10.5px;font-weight:700;min-width:17px;
+  height:17px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.tab-badge.muted{background:var(--muted)}
 .tab.tab-drag{opacity:.4}
 .tab-manage{flex:0 0 auto;border:0;background:transparent;color:var(--muted);cursor:pointer;padding:6px 8px;
   display:flex;align-items:center;border-bottom:3px solid transparent;transition:.15s}
@@ -112,6 +116,7 @@ button,input,textarea{font-family:inherit}
 .item-last{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .badge{background:var(--badge);color:#fff;border-radius:20px;font-size:11px;font-weight:700;
   padding:2px 8px;min-width:20px;text-align:center}
+.badge.muted{background:var(--muted)}
 .contact-del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:15px;padding:6px;border-radius:50%}
 .contact-del:hover{color:var(--red);background:var(--panel2)}
 .empty-list{padding:44px 20px;text-align:center;color:var(--muted);font-size:13px}
@@ -414,3 +419,23 @@ button,input,textarea{font-family:inherit}
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:8px}
 ::-webkit-scrollbar-track{background:transparent}
+
+.pick-row .pk-sub.desc{direction:inherit}
+html[dir="rtl"] #calNext svg{transform:scaleX(-1)}
+
+html[dir="ltr"] .side{border-left:0;border-right:1px solid var(--line)}
+html[dir="ltr"] .fab{right:auto;left:18px}
+html[dir="ltr"] .row-item.active:before{right:auto;left:0}
+html[dir="ltr"] .drag-handle{left:auto;right:8px}
+html[dir="ltr"] .bubble.out{align-self:flex-end}
+html[dir="ltr"] .bubble.in{align-self:flex-start}
+html[dir="ltr"] .chat-head .num{text-align:left}
+html[dir="ltr"] .compose-num input{text-align:left}
+html[dir="ltr"] .pick-row .pk-sub{text-align:left}
+html[dir="ltr"] .counter{direction:ltr;text-align:left}
+html[dir="ltr"] .slider:before{right:auto;left:3px}
+html[dir="ltr"] .switch input:checked+.slider:before{transform:translateX(21px)}
+html[dir="ltr"] .search-input input{padding-left:14px;padding-right:38px}
+html[dir="ltr"] .cal-btn{left:auto;right:6px}
+html[dir="ltr"] #calPrev svg{transform:scaleX(-1)}
+html[dir="ltr"] .s-back svg{transform:scaleX(-1)}

@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from pydantic import BaseModel
 
 import config as appconfig
+import i18n
 from core.protocol import ModemOffline, ModemError, to_intl
 from version import APP_NAME, APP_VERSION
 
@@ -18,7 +19,7 @@ log = logging.getLogger("messagebit.server")
 STATIC_TYPES = {".js": "application/javascript", ".css": "text/css"}
 
 SETTINGS_READ_KEYS = [
-    "modem_ip", "modem_user", "poll_interval", "auto_delete", "keep_on_device",
+    "language", "modem_ip", "modem_user", "poll_interval", "auto_delete", "keep_on_device",
     "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound",
     "notify_custom", "notify_duration", "notify_position",
 ]
@@ -196,6 +197,7 @@ def create_app(ctx):
             "unread": store.unread_count(),
             "attending": is_attending,
             "poll_interval": config.get("poll_interval", 15),
+            "tab_counts": store.tab_counts(),
         }
 
     @app.post("/api/presence")
@@ -219,12 +221,14 @@ def create_app(ctx):
 
     @app.post("/api/folder/create")
     def folder_create(body: FolderCreateBody):
-        name = (body.name or "").strip() or "پوشه"
+        default = i18n.t(config.get("language", "fa"), "folder.default")
+        name = (body.name or "").strip() or default
         return {"id": store.create_folder(name)}
 
     @app.post("/api/folder/rename")
     def folder_rename(body: FolderRenameBody):
-        store.rename_folder(body.id, (body.name or "").strip() or "پوشه")
+        default = i18n.t(config.get("language", "fa"), "folder.default")
+        store.rename_folder(body.id, (body.name or "").strip() or default)
         return {"ok": True}
 
     @app.post("/api/folder/delete")

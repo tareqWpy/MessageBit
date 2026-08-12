@@ -9,16 +9,16 @@ function persistPinOrder(){
 
 function openRowMenu(x,y,c){
   const items=c.blocked?[
-    {act:"select",icon:SVG.select,label:"انتخاب کردن"},
-    {act:"block",icon:SVG.unblock,label:"رفع مسدودی"},
-    {act:"del",icon:SVG.trash,label:"حذف گفتگو",danger:true}
+    {act:"select",icon:SVG.select,label:tr("menu.select")},
+    {act:"block",icon:SVG.unblock,label:tr("menu.unblock")},
+    {act:"del",icon:SVG.trash,label:tr("menu.deleteConv"),danger:true}
   ]:[
-    {act:"select",icon:SVG.select,label:"انتخاب کردن"},
-    {act:"pin",icon:SVG.pin,label:c.pinned?"برداشتن سنجاق":"سنجاق کردن"},
-    {act:"mute",icon:c.muted?SVG.bell:SVG.mute,label:c.muted?"باصدا کردن":"بی‌صدا کردن"},
-    {act:"folder",icon:SVG.folder,label:"افزودن به پوشه"},
-    {act:"block",icon:SVG.block,label:"مسدود کردن"},
-    {act:"del",icon:SVG.trash,label:"حذف گفتگو",danger:true}
+    {act:"select",icon:SVG.select,label:tr("menu.select")},
+    {act:"pin",icon:SVG.pin,label:c.pinned?tr("menu.unpin"):tr("menu.pin")},
+    {act:"mute",icon:c.muted?SVG.bell:SVG.mute,label:c.muted?tr("menu.unmute"):tr("menu.mute")},
+    {act:"folder",icon:SVG.folder,label:tr("menu.addToFolder")},
+    {act:"block",icon:SVG.block,label:tr("menu.block")},
+    {act:"del",icon:SVG.trash,label:tr("menu.deleteConv"),danger:true}
   ];
   popMenu(x,y,items,(act)=>rowAction(act,c));
 }
@@ -41,8 +41,8 @@ function closeMenu(){document.getElementById("ctxMenu").classList.remove("show")
 async function rowAction(act,c){
   if(act==="select"){enterChatSelect(c.number);}
   else if(act==="pin"){await post("/api/conversation/pin",{number:c.number,pinned:!c.pinned});convSig="";loadConvs();}
-  else if(act==="mute"){await post("/api/conversation/mute",{number:c.number,muted:!c.muted});toast(c.muted?"صدا فعال شد":"بی‌صدا شد");convSig="";loadConvs();}
-  else if(act==="block"){await post("/api/conversation/block",{number:c.number,blocked:!c.blocked});toast(c.blocked?"رفع مسدودی شد":"مسدود شد");if(!c.blocked&&active===c.number)closeThread();convSig="";loadConvs();}
+  else if(act==="mute"){await post("/api/conversation/mute",{number:c.number,muted:!c.muted});toast(c.muted?tr("toast.unmuted"):tr("toast.muted"));convSig="";loadConvs();}
+  else if(act==="block"){await post("/api/conversation/block",{number:c.number,blocked:!c.blocked});toast(c.blocked?tr("toast.unblocked"):tr("toast.blocked"));if(!c.blocked&&active===c.number)closeThread();convSig="";loadConvs();}
   else if(act==="folder"){openFolderSheet(c.number);}
   else if(act==="del"){deleteConv(c.number);}
 }
@@ -66,8 +66,8 @@ async function renderFolderSheet(){
     const on=member.has(f.id);
     row.innerHTML='<div class="pk-ic" style="background:var(--panel2);color:var(--muted)">'+SVG.folder+'</div>'+
       '<div class="pk-body"><div class="pk-name">'+esc(f.name)+'</div>'+
-      '<div class="pk-sub" style="direction:rtl">'+f.count+' گفتگو</div></div>'+
-      '<button class="row-pencil" title="ویرایش">'+SVG.edit+'</button>'+
+      '<div class="pk-sub desc">'+esc(tr("folder.convCount",{n:f.count}))+'</div></div>'+
+      '<button class="row-pencil" title="'+esc(tr("tt.edit"))+'">'+SVG.edit+'</button>'+
       '<span class="fold-check'+(on?" on":"")+'">'+SVG.check+'</span>';
     row.onclick=async()=>{
       if(on){await post("/api/folder/remove",{id:f.id,number:folderTarget});}
@@ -81,8 +81,8 @@ async function renderFolderSheet(){
   nf.className="pick-row";
   if(folderCreating){
     nf.innerHTML='<div class="pk-ic accent">'+SVG.plus+'</div>'+
-      '<div class="pk-body"><input class="fold-input" id="newFolderInput" placeholder="نام پوشه…"></div>'+
-      '<button class="fold-ok" id="newFolderOk">ثبت</button>';
+      '<div class="pk-body"><input class="fold-input" id="newFolderInput" placeholder="'+esc(tr("ph.folderName"))+'"></div>'+
+      '<button class="fold-ok" id="newFolderOk">'+esc(tr("btn.submit"))+'</button>';
     box.appendChild(nf);
     const inp=nf.querySelector("#newFolderInput");inp.focus();
     const submit=async()=>{
@@ -96,7 +96,7 @@ async function renderFolderSheet(){
     inp.onclick=(e)=>e.stopPropagation();
   }else{
     nf.innerHTML='<div class="pk-ic accent">'+SVG.plus+'</div>'+
-      '<div class="pk-body"><div class="pk-name">پوشه‌ی جدید</div></div>';
+      '<div class="pk-body"><div class="pk-name">'+esc(tr("folder.new"))+'</div></div>';
     nf.onclick=()=>{folderCreating=true;renderFolderSheet();};
     box.appendChild(nf);
   }
@@ -117,7 +117,7 @@ async function renderManage(){
   box.innerHTML="";
   const cr=document.createElement("div");
   cr.className="manage-create";
-  cr.innerHTML='<input class="fold-input" id="mgNew" placeholder="نام پوشه‌ی جدید…"><button class="fold-ok" id="mgAdd">افزودن</button>';
+  cr.innerHTML='<input class="fold-input" id="mgNew" placeholder="'+esc(tr("ph.newFolderName"))+'"><button class="fold-ok" id="mgAdd">'+esc(tr("btn.add"))+'</button>';
   box.appendChild(cr);
   const addNew=async()=>{
     const name=cr.querySelector("#mgNew").value.trim();if(!name)return;
@@ -133,14 +133,14 @@ async function renderManage(){
     if(editing){
       row.innerHTML='<span class="mg-handle">'+SVG.drag+'</span>'+
         '<input class="fold-input mg-edit" value="'+esc(f.name)+'">'+
-        '<button class="fold-ok mg-save">ثبت</button>';
+        '<button class="fold-ok mg-save">'+esc(tr("btn.submit"))+'</button>';
     }else{
-      row.innerHTML='<span class="mg-handle" title="جابه‌جایی">'+SVG.drag+'</span>'+
+      row.innerHTML='<span class="mg-handle" title="'+esc(tr("tt.move"))+'">'+SVG.drag+'</span>'+
         '<div class="mg-name">'+esc(f.name)+'</div>'+
         '<span class="mg-count">'+f.count+'</span>'+
-        '<button class="mg-btn mg-pencil" title="ویرایش">'+SVG.edit+'</button>'+
+        '<button class="mg-btn mg-pencil" title="'+esc(tr("tt.edit"))+'">'+SVG.edit+'</button>'+
         '<label class="switch mg-switch"><input type="checkbox" '+(f.enabled?"checked":"")+'><span class="slider"></span></label>'+
-        '<button class="mg-btn mg-del" title="حذف">'+SVG.trash+'</button>';
+        '<button class="mg-btn mg-del" title="'+esc(tr("tt.delete"))+'">'+SVG.trash+'</button>';
     }
     box.appendChild(row);
     if(editing){
@@ -151,7 +151,7 @@ async function renderManage(){
     }else{
       row.querySelector(".mg-pencil").onclick=()=>{manageEditId=f.id;renderManage();};
       row.querySelector(".mg-del").onclick=async()=>{
-        const ok=await confirmModal("پوشه «"+f.name+"» حذف شود؟ چت‌ها حذف نمی‌شوند.","حذف پوشه","حذف");
+        const ok=await confirmModal(tr("confirm.deleteFolder",{name:f.name}),tr("confirm.deleteFolderTitle"),tr("btn.delete"));
         if(!ok)return;
         await post("/api/folder/delete",{id:f.id});
         if(currentTab===f.id)currentTab="all";
@@ -176,9 +176,9 @@ async function renderManage(){
   });
   if(folders.length){
     const bulk=document.createElement("button");
-    bulk.className="mg-bulk";bulk.textContent="حذف همه‌ی پوشه‌ها";
+    bulk.className="mg-bulk";bulk.textContent=tr("folder.deleteAll");
     bulk.onclick=async()=>{
-      const ok=await confirmModal(folders.length+" پوشه حذف شود؟ چت‌ها حذف نمی‌شوند.","حذف همه پوشه‌ها","حذف همه");
+      const ok=await confirmModal(tr("confirm.deleteAllFolders",{n:folders.length}),tr("confirm.deleteAllFoldersTitle"),tr("btn.deleteAll"));
       if(!ok)return;
       await post("/api/folders/delete",{ids:folders.map(f=>f.id)});
       currentTab="all";renderManage();loadFolders();convSig="";loadConvs();

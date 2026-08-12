@@ -9,6 +9,7 @@ import webbrowser
 import uvicorn
 
 import config as appconfig
+import i18n
 import winutil
 from core.protocol import Modem
 from core.mock import MockModem
@@ -156,7 +157,7 @@ def build_context():
                 log.info("skip notify num=%s suppressed=%s muted=%s blocked=%s",
                          number, suppressed, muted, blocked)
                 continue
-            name = contacts.get(number, number) or "ناشناس"
+            name = contacts.get(number, number) or i18n.t(cfg.get("language", "fa"), "label.unknown")
             body = message.get("content", "")
             log.info("notifying new message from %s", name)
             unread = store.unread_count_for(number)
@@ -193,7 +194,7 @@ def build_context():
     }
 
 
-def make_tray(on_open, on_quit):
+def make_tray(on_open, on_quit, lang="fa"):
     try:
         import pystray
         from PIL import Image, ImageDraw
@@ -210,8 +211,8 @@ def make_tray(on_open, on_quit):
         draw.polygon([(24, 44), (24, 54), (34, 44)], fill=(59, 130, 246))
 
     menu = pystray.Menu(
-        pystray.MenuItem("باز کردن", lambda icon, item: on_open(), default=True),
-        pystray.MenuItem("خروج", lambda icon, item: on_quit(icon)),
+        pystray.MenuItem(i18n.t(lang, "tray.open"), lambda icon, item: on_open(), default=True),
+        pystray.MenuItem(i18n.t(lang, "tray.quit"), lambda icon, item: on_quit(icon)),
     )
     icon = pystray.Icon("messagebit", image, WINDOW_TITLE, menu)
     return icon
@@ -286,7 +287,7 @@ def main():
                 pass
         webbrowser.open(url)
 
-    icon = make_tray(open_window, quit_app)
+    icon = make_tray(open_window, quit_app, cfg.get("language", "fa"))
 
     try:
         import webview

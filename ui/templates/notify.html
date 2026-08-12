@@ -50,6 +50,12 @@ const stack=document.getElementById("stack");
 const wrap=document.getElementById("wrap");
 const cards={};
 let duration=6000;
+const NL={
+  fa:{close:"بستن",unknown:"ناشناس",unread:"{n} پیام خوانده‌نشده"},
+  en:{close:"Close",unknown:"Unknown",unread:"{n} unread"}
+};
+let nlang=(function(){try{return localStorage.getItem("mb_lang")==="en"?"en":"fa";}catch(e){return "fa";}})();
+function L(k){return (NL[nlang]||NL.fa)[k];}
 
 function pyapi(){return (window.pywebview&&window.pywebview.api)||null;}
 
@@ -95,7 +101,7 @@ function build(number,name){
     '<div class="av"></div>'+
     '<div class="bd"><div class="tp"><span class="nm"></span>'+
     '<span class="cnt" style="display:none"></span></div><div class="tx"></div></div>'+
-    '<button class="cl" title="بستن">&times;</button>';
+    '<button class="cl" title="'+L("close")+'">&times;</button>';
   el.addEventListener("click",(e)=>{
     if(e.target.closest(".cl"))return;
     openChat(number);
@@ -108,11 +114,14 @@ function build(number,name){
 
 function pushNotif(entry){
   entry=entry||{};
+  if(entry.lang)nlang=entry.lang==="en"?"en":"fa";
+  document.documentElement.setAttribute("lang",nlang);
+  document.documentElement.setAttribute("dir",nlang==="en"?"ltr":"rtl");
   if(entry.theme)document.documentElement.setAttribute("data-theme",entry.theme);
   if(entry.accent)document.documentElement.style.setProperty("--accent",entry.accent);
   if(entry.duration)duration=Math.max(2000,entry.duration*1000);
   const number=String(entry.number||"");
-  const name=entry.name||number||"ناشناس";
+  const name=entry.name||number||L("unknown");
   const text=(entry.text||"").replace(/\s+/g," ").trim();
   let c=cards[number];
   if(!c)c=build(number,name);
@@ -125,7 +134,7 @@ function pushNotif(entry){
   c.el.querySelector(".nm").textContent=name;
   c.el.querySelector(".tx").textContent=text;
   const cnt=c.el.querySelector(".cnt");
-  if(c.count>1){cnt.style.display="";cnt.textContent=c.count+" پیام خوانده‌نشده";}
+  if(c.count>1){cnt.style.display="";cnt.textContent=L("unread").replace("{n}",c.count);}
   else cnt.style.display="none";
   arm(number);
   measure();

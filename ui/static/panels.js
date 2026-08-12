@@ -5,35 +5,57 @@ function animateListSwap(){
 
 let foldersCache=[],tabDragEl=null;
 function showAllTab(){return localStorage.getItem("mb_hideAll")!=="1";}
+function showBlockedTab(){return localStorage.getItem("mb_hideBlocked")!=="1";}
 function enabledFolders(){return foldersCache.filter(f=>f.enabled);}
 
 async function loadFolders(){
   try{foldersCache=await api("/api/folders");}catch(e){foldersCache=[];}
   const valid=enabledFolders().map(f=>f.id);
   if(typeof currentTab==="number"&&!valid.includes(currentTab))currentTab="all";
-  if(currentTab==="all"&&!showAllTab())currentTab=valid.length?valid[0]:"blocked";
+  if(currentTab==="all"&&!showAllTab())currentTab=valid.length?valid[0]:(showBlockedTab()?"blocked":"all");
+  if(currentTab==="blocked"&&!showBlockedTab())currentTab=defaultTab();
   renderTabs();
+}
+
+function openLangMenu(e){
+  e.stopPropagation();
+  const cur=currentLang();
+  const r=document.getElementById("langBtn").getBoundingClientRect();
+  const items=[
+    {act:"fa",icon:cur==="fa"?SVG.check:"",label:"فارسی"},
+    {act:"en",icon:cur==="en"?SVG.check:"",label:"English"}
+  ];
+  popMenu(r.left,r.bottom+6,items,(act)=>setLang(act));
 }
 
 function tabList(){
   const list=[];
-  if(showAllTab())list.push({key:"all",name:"همه"});
+  if(showAllTab())list.push({key:"all",name:tr("tab.all")});
   enabledFolders().forEach(f=>list.push({key:f.id,name:f.name,folder:f}));
+  if(showBlockedTab())list.push({key:"blocked",name:tr("tab.blocked")});
   return list;
 }
-function defaultTab(){const en=enabledFolders();return showAllTab()?"all":(en.length?en[0].id:"all");}
-function updateBlockedBtn(){
-  const b=document.getElementById("blockedBtn");
-  if(b)b.classList.toggle("on",currentTab==="blocked");
+function defaultTab(){const en=enabledFolders();return showAllTab()?"all":(en.length?en[0].id:(showBlockedTab()?"blocked":"all"));}
+
+function tabInfo(key){
+  if(key==="all")return tabCounts.all;
+  if(typeof key==="number")return (tabCounts.folders||{})[String(key)];
+  return null;
 }
-function toggleBlockedView(){
-  if(currentTab==="blocked"){selectTab(defaultTab());}
-  else{
-    currentTab="blocked";
-    if(selMode)clearSelection();
-    renderTabs();animateListSwap();convSig="";loadConvs();
-  }
-  updateBlockedBtn();
+function tabKeyOf(el){const k=el.dataset.tabkey;return (k==="all"||k==="blocked")?k:+k;}
+function updateActiveTab(){
+  document.querySelectorAll("#tabs .tab").forEach(el=>el.classList.toggle("active",tabKeyOf(el)===currentTab));
+}
+function updateTabBadges(){
+  document.querySelectorAll("#tabs .tab").forEach(el=>{
+    const info=tabInfo(tabKeyOf(el));
+    let b=el.querySelector(".tab-badge");
+    if(info&&info.unread>0){
+      if(!b){b=document.createElement("span");b.className="tab-badge";el.appendChild(b);}
+      b.textContent=info.unread;
+      b.classList.toggle("muted",!info.unmuted);
+    }else if(b){b.remove();}
+  });
 }
 
 function renderTabs(){
@@ -42,7 +64,15 @@ function renderTabs(){
   tabList().forEach(t=>{
     const el=document.createElement("div");
     el.className="tab"+((currentTab===t.key)?" active":"");
-    el.textContent=t.name;
+    el.dataset.tabkey=String(t.key);
+    const lbl=document.createElement("span");lbl.className="tab-lbl";lbl.textContent=t.name;el.appendChild(lbl);
+    const info=tabInfo(t.key);
+    if(info&&info.unread>0){
+      const b=document.createElement("span");
+      b.className="tab-badge"+(info.unmuted?"":" muted");
+      b.textContent=info.unread;
+      el.appendChild(b);
+    }
     el.onclick=()=>selectTab(t.key);
     el.oncontextmenu=(e)=>{e.preventDefault();openTabMenu(e.clientX,e.clientY,t);};
     if(typeof t.key==="number"){
@@ -61,10 +91,9 @@ function renderTabs(){
     bar.appendChild(el);
   });
   const mng=document.createElement("button");
-  mng.className="tab-manage";mng.title="مدیریت پوشه‌ها";mng.innerHTML=SVG.plus;
+  mng.className="tab-manage";mng.title=tr("tt.manageFolders");mng.innerHTML=SVG.plus;
   mng.onclick=()=>openManage();
   bar.appendChild(mng);
-  updateBlockedBtn();
 }
 
 function persistTabOrder(){
@@ -78,17 +107,17 @@ function selectTab(key){
   if(currentTab===key)return;
   currentTab=key;
   if(selMode)clearSelection();
-  renderTabs();animateListSwap();convSig="";loadConvs();
+  updateActiveTab();animateListSwap();convSig="";loadConvs();
 }
 
 function openTabMenu(x,y,t){
   const items=[];
   if(typeof t.key==="number"){
-    items.push({act:"edit",icon:SVG.edit,label:"ویرایش"});
-    items.push({act:"toggle",icon:t.folder.enabled?SVG.block:SVG.unblock,label:t.folder.enabled?"غیرفعال کردن":"فعال کردن"});
-    items.push({act:"del",icon:SVG.trash,label:"حذف پوشه",danger:true});
+    items.push({act:"edit",icon:SVG.edit,label:tr("menu.edit")});
+    items.push({act:"toggle",icon:t.folder.enabled?SVG.block:SVG.unblock,label:t.folder.enabled?tr("menu.disable"):tr("menu.enable")});
+    items.push({act:"del",icon:SVG.trash,label:tr("menu.deleteFolder"),danger:true});
   }
-  items.push({act:"manage",icon:SVG.folder,label:"مدیریت پوشه‌ها"});
+  items.push({act:"manage",icon:SVG.folder,label:tr("menu.manageFolders")});
   popMenu(x,y,items,(act)=>tabAction(act,t));
 }
 
@@ -100,7 +129,7 @@ async function tabAction(act,t){
     if(currentTab===t.key)currentTab="all";
     loadFolders();convSig="";loadConvs();
   }else if(act==="del"){
-    const ok=await confirmModal("پوشه «"+t.name+"» حذف شود؟ چت‌ها حذف نمی‌شوند.","حذف پوشه","حذف");
+    const ok=await confirmModal(tr("confirm.deleteFolder",{name:t.name}),tr("confirm.deleteFolderTitle"),tr("btn.delete"));
     if(!ok)return;
     await post("/api/folder/delete",{id:t.key});
     if(currentTab===t.key)currentTab="all";
@@ -128,11 +157,11 @@ function closeNewMsg(){document.getElementById("newMsgModal").classList.remove("
 async function pmSaveContact(){
   const name=document.getElementById("pm_name").value.trim();
   const number=document.getElementById("pm_number").value.trim();
-  if(!number){toast("شماره لازم است");return;}
+  if(!number){toast(tr("toast.numberRequired"));return;}
   const r=await post("/api/contact",{number:number,name:name});
   pickContacts=await api("/api/contacts");
   pmShowAdd(false);renderPick(document.getElementById("pickSearch").value);
-  toast("مخاطب ذخیره شد");
+  toast(tr("toast.contactSaved"));
 }
 function renderPick(q){
   const box=document.getElementById("pickList");
@@ -140,21 +169,21 @@ function renderPick(q){
   const ar=document.createElement("div");
   ar.className="pick-row";
   ar.innerHTML='<div class="pk-ic accent">'+SVG.personAdd+'</div>'+
-    '<div class="pk-body"><div class="pk-name">افزودن مخاطب</div>'+
-    '<div class="pk-sub" style="direction:rtl">نام و شماره را ذخیره کن</div></div>';
+    '<div class="pk-body"><div class="pk-name">'+esc(tr("pick.addContact"))+'</div>'+
+    '<div class="pk-sub desc">'+esc(tr("pick.addContactSub"))+'</div></div>';
   ar.onclick=()=>pmShowAdd(true);
   box.appendChild(ar);
   const nr=document.createElement("div");
   nr.className="pick-row";
   nr.innerHTML='<div class="pk-ic accent">'+SVG.plus+'</div>'+
-    '<div class="pk-body"><div class="pk-name">پیام به شماره‌ی جدید</div>'+
-    '<div class="pk-sub" style="direction:rtl">یک شماره وارد کن</div></div>';
+    '<div class="pk-body"><div class="pk-name">'+esc(tr("pick.newNumber"))+'</div>'+
+    '<div class="pk-sub desc">'+esc(tr("pick.newNumberSub"))+'</div></div>';
   nr.onclick=()=>{closeNewMsg();newMessage();};
   box.appendChild(nr);
   const ql=(q||"").toLowerCase();
   const list=pickContacts.filter(c=>!ql||(c.name||"").toLowerCase().includes(ql)||(c.number||"").toLowerCase().includes(ql));
   if(list.length){
-    const h=document.createElement("div");h.className="sheet-sec";h.textContent="مخاطبین";box.appendChild(h);
+    const h=document.createElement("div");h.className="sheet-sec";h.textContent=tr("pick.contacts");box.appendChild(h);
     list.forEach(c=>{
       const row=document.createElement("div");
       row.className="pick-row";
@@ -165,23 +194,23 @@ function renderPick(q){
       box.appendChild(row);
     });
   }else if(q){
-    const e=document.createElement("div");e.className="sheet-sec";e.textContent="مخاطبی یافت نشد";box.appendChild(e);
+    const e=document.createElement("div");e.className="sheet-sec";e.textContent=tr("pick.noContact");box.appendChild(e);
   }
 }
 
 let editingContact=null;
-function openContactEdit(number,name){editingContact=number;document.getElementById("contactModalTitle").textContent="ویرایش مخاطب";
+function openContactEdit(number,name){editingContact=number;document.getElementById("contactModalTitle").textContent=tr("contact.editTitle");
   document.getElementById("c_name").value=name||"";document.getElementById("c_number").value=number||"";
   document.getElementById("contactModal").classList.add("show");}
 async function saveContact(){
   const name=document.getElementById("c_name").value.trim();
   const number=document.getElementById("c_number").value.trim();
-  if(!number){toast("شماره لازم است");return;}
+  if(!number){toast(tr("toast.numberRequired"));return;}
   const r=await post("/api/contact",{number:number,name:name});
   document.getElementById("contactModal").classList.remove("show");
   convSig="";loadConvs();
   if(active!==null&&r.number)openThread(r.number);
-  toast("ذخیره شد");
+  toast(tr("toast.saved"));
 }
 
 async function openSettings(){
@@ -202,6 +231,9 @@ async function openSettings(){
   const _rb=document.querySelector('input[name="notifpos"][value="'+_pos+'"]');
   if(_rb)_rb.checked=true;
   document.getElementById("s_showall").checked=showAllTab();
+  document.getElementById("s_showblocked").checked=showBlockedTab();
+  const _lb=document.querySelector('input[name="lang"][value="'+currentLang()+'"]');
+  if(_lb)_lb.checked=true;
   document.getElementById("settingsModal").classList.add("show");
 }
 async function saveSettings(){
@@ -223,6 +255,6 @@ async function saveSettings(){
   if(pass)body.modem_pass=pass;
   await post("/api/settings",body);
   document.getElementById("settingsModal").classList.remove("show");
-  toast("ذخیره شد");
+  toast(tr("toast.saved"));
 }
 

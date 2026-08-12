@@ -52,6 +52,7 @@ class Notifier:
             "theme": self.ui_state.get("theme") or "dark",
             "accent": self.ui_state.get("accent"),
             "duration": int(self.config.get("notify_duration", 6) or 6),
+            "lang": self.config.get("language", "fa"),
         }
         script = "window.pushNotif(" + json.dumps(payload, ensure_ascii=False) + ")"
         try:

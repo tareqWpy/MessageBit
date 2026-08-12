@@ -52,20 +52,20 @@ function updateIsland(){
   if(!selMode||n===0){isl.classList.remove("show");return;}
   if(selMode==="msgs"){
     inner.innerHTML=
-      '<button class="isl-btn danger" id="islDel">حذف</button>'+
-      '<span class="isl-count">'+n+' انتخاب‌شده</span>'+
-      '<button class="isl-btn" id="islCancel">لغو</button>';
+      '<button class="isl-btn danger" id="islDel">'+tr("btn.delete")+'</button>'+
+      '<span class="isl-count">'+tr("isl.selected",{n:n})+'</span>'+
+      '<button class="isl-btn" id="islCancel">'+tr("btn.cancel")+'</button>';
     inner.querySelector("#islDel").onclick=(e)=>{e.stopPropagation();bulkDeleteMsgs();};
   }else{
     const sel=[...selChats].map(x=>convByNum[x]).filter(Boolean);
     const allBlocked=sel.length>0&&sel.every(c=>c.blocked);
     const allMuted=sel.length>0&&sel.every(c=>c.muted);
     inner.innerHTML=
-      '<button class="isl-btn danger" id="islDel">حذف</button>'+
-      '<button class="isl-btn" id="islMute">'+(allMuted?"باصدا":"بی‌صدا")+'</button>'+
-      '<button class="isl-btn" id="islBlock">'+(allBlocked?"رفع مسدودی":"مسدود")+'</button>'+
+      '<button class="isl-btn danger" id="islDel">'+tr("btn.delete")+'</button>'+
+      '<button class="isl-btn" id="islMute">'+(allMuted?tr("isl.unmute"):tr("isl.mute"))+'</button>'+
+      '<button class="isl-btn" id="islBlock">'+(allBlocked?tr("isl.unblock"):tr("isl.block"))+'</button>'+
       '<span class="isl-count">'+n+'</span>'+
-      '<button class="isl-btn" id="islCancel">لغو</button>';
+      '<button class="isl-btn" id="islCancel">'+tr("btn.cancel")+'</button>';
     inner.querySelector("#islDel").onclick=(e)=>{e.stopPropagation();chatBulkAction("del",allBlocked,allMuted);};
     inner.querySelector("#islMute").onclick=(e)=>{e.stopPropagation();chatBulkAction("mute",allBlocked,allMuted);};
     inner.querySelector("#islBlock").onclick=(e)=>{e.stopPropagation();chatBulkAction("block",allBlocked,allMuted);};
@@ -77,21 +77,21 @@ function updateIsland(){
 async function chatBulkAction(act,allBlocked,allMuted){
   const nums=[...selChats];
   if(act==="del"){
-    const ok=await confirmModal(nums.length+" گفتگو و همه‌ی پیام‌هایشان حذف شوند؟","حذف گفتگو","حذف");
+    const ok=await confirmModal(tr("confirm.deleteConvs",{n:nums.length}),tr("confirm.deleteConvTitle"),tr("btn.delete"));
     if(!ok)return;
     const box=document.getElementById("list");
     box.querySelectorAll(".row-item").forEach(el=>{if(nums.includes(el.dataset.num))el.classList.add("removing");});
     await new Promise(r=>setTimeout(r,260));
     await post("/api/conversations/action",{numbers:nums,action:"delete"});
     if(nums.includes(active))closeThread();
-    toast(nums.length+" گفتگو حذف شد");
+    toast(tr("toast.convsDeleted",{n:nums.length}));
   }else if(act==="block"){
     await post("/api/conversations/action",{numbers:nums,action:allBlocked?"unblock":"block"});
     if(!allBlocked&&nums.includes(active))closeThread();
-    toast(allBlocked?"رفع مسدودی شد":"مسدود شد");
+    toast(allBlocked?tr("toast.unblocked"):tr("toast.blocked"));
   }else if(act==="mute"){
     await post("/api/conversations/action",{numbers:nums,action:allMuted?"unmute":"mute"});
-    toast(allMuted?"صدا فعال شد":"بی‌صدا شد");
+    toast(allMuted?tr("toast.unmuted"):tr("toast.muted"));
   }
   clearSelection();convSig="";loadConvs();
 }
@@ -99,7 +99,7 @@ async function chatBulkAction(act,allBlocked,allMuted){
 async function bulkDeleteMsgs(){
   const ids=[...selMsgs];
   if(!ids.length)return;
-  const ok=await confirmModal(ids.length+" پیام حذف شود؟","حذف پیام","حذف");
+  const ok=await confirmModal(tr("confirm.deleteMsgs",{n:ids.length}),tr("confirm.deleteMsgTitle"),tr("btn.delete"));
   if(!ok)return;
   const t=document.getElementById("thread");
   t.querySelectorAll(".bubble").forEach(b=>{if(b.dataset.id&&ids.includes(b.dataset.id))b.classList.add("removing");});
@@ -112,14 +112,14 @@ async function bulkDeleteMsgs(){
 }
 
 async function deleteConv(number){
-  const ok=await confirmModal("این گفتگو و همه‌ی پیام‌هایش حذف شود؟","حذف گفتگو","حذف");
+  const ok=await confirmModal(tr("confirm.deleteConv"),tr("confirm.deleteConvTitle"),tr("btn.delete"));
   if(!ok)return;
   const box=document.getElementById("list");
   let row=null;box.querySelectorAll(".row-item").forEach(el=>{if(el.dataset.num===number)row=el;});
   const finish=async()=>{
     await post("/api/conversation/delete",{number:number});
     if(active===number)closeThread();
-    convSig="";loadConvs();toast("گفتگو حذف شد");
+    convSig="";loadConvs();toast(tr("toast.convDeleted"));
   };
   if(row){row.classList.add("removing");setTimeout(finish,260);}else finish();
 }
@@ -164,11 +164,11 @@ function buildThread(data,force){
   if(force){t.classList.remove("opening");void t.offsetWidth;t.classList.add("opening");}
   document.getElementById("headAvatar").style.background=colorFor(data.number);
   document.getElementById("headAvatar").textContent=initial(data.name,data.number);
-  document.getElementById("headName").textContent=data.name||data.number||"ناشناس";
+  document.getElementById("headName").textContent=data.name||data.number||tr("label.unknown");
   document.getElementById("headNum").textContent=data.number||"";
   t.innerHTML="";
   if(filtering&&!msgs.length){
-    const e=document.createElement("div");e.className="date-sep";e.textContent="نتیجه‌ای یافت نشد";t.appendChild(e);
+    const e=document.createElement("div");e.className="date-sep";e.textContent=tr("thread.noResults");t.appendChild(e);
     updatePill();return;
   }
   let lastDay="",sepEl=null;
@@ -192,7 +192,7 @@ function buildThread(data,force){
     }
     t.appendChild(b);
   });
-  if(sepEl)sepEl.textContent=unreadCount+" پیام خوانده‌نشده";
+  if(sepEl)sepEl.textContent=tr("thread.unread",{n:unreadCount});
   hasUnread=!filtering&&unreadCount>0;
   prevThreadIds=new Set(data.messages.map(m=>m.id).filter(Boolean));
   observeUnread(t);
@@ -223,8 +223,8 @@ function buildThread(data,force){
 
 function openMsgMenu(x,y,id,el){
   const items=[
-    {act:"select",icon:SVG.select,label:"انتخاب"},
-    {act:"del",icon:SVG.trash,label:"حذف",danger:true}
+    {act:"select",icon:SVG.select,label:tr("menu.selectShort")},
+    {act:"del",icon:SVG.trash,label:tr("menu.delete"),danger:true}
   ];
   popMenu(x,y,items,(act)=>{
     if(act==="select")enterMsgSelect(id);
@@ -236,7 +236,7 @@ function updatePill(){
   const p=document.getElementById("unreadPill");
   const t=document.getElementById("thread");
   const atBottom=t.scrollTop+t.clientHeight>=t.scrollHeight-4;
-  if(hasUnread&&!atBottom){p.textContent=unreadCount+" پیام خوانده‌نشده ↓";p.classList.add("show");}
+  if(hasUnread&&!atBottom){p.textContent=tr("thread.unreadDown",{n:unreadCount});p.classList.add("show");}
   else p.classList.remove("show");
 }
 
@@ -270,7 +270,7 @@ function flushRead(){
   unreadCount=Math.max(0,unreadCount-ids.length);
   hasUnread=unreadCount>0;
   const sep=document.querySelector("#thread .unread-sep");
-  if(sep)sep.textContent=unreadCount+" پیام خوانده‌نشده";
+  if(sep)sep.textContent=tr("thread.unread",{n:unreadCount});
   if(!hasUnread&&sep)sep.remove();
   updatePill();
   post("/api/messages/read",{ids:ids}).then(()=>{convSig="";loadConvs();loadStatus();});
@@ -288,7 +288,7 @@ function checkSeen(){
 
 async function deleteMessage(id,el){
   if(!id)return;
-  const ok=await confirmModal("این پیام حذف شود؟","حذف پیام","حذف");
+  const ok=await confirmModal(tr("confirm.deleteMsg"),tr("confirm.deleteMsgTitle"),tr("btn.delete"));
   if(!ok)return;
   if(el){el.classList.add("removing");}
   await new Promise(r=>setTimeout(r,200));
@@ -354,13 +354,13 @@ async function send(){
   if(!text)return;
   let number=active;
   if(composing||!number)number=document.getElementById("numInput").value.trim();
-  if(!number){toast("شماره گیرنده را وارد کن");return;}
+  if(!number){toast(tr("toast.enterRecipient"));return;}
   const btn=document.getElementById("sendBtn");btn.disabled=true;
   try{
     const r=await post("/api/send",{number:number,text:text});
     if(r.ok){document.getElementById("text").value="";updateCounter();composing=false;convSig="";openThread(r.number||number);}
-    else toast("ارسال ناموفق"+(r.error?": "+r.error:""));
-  }catch(e){toast("خطا در ارسال");}
+    else toast(tr("toast.sendFailed")+(r.error?": "+r.error:""));
+  }catch(e){toast(tr("toast.sendError"));}
   btn.disabled=false;
 }
 
@@ -375,7 +375,7 @@ function updateCounter(){
   const seg=n===0?0:(n<=70?1:Math.ceil(n/67));
   const cnt=document.getElementById("counter");
   if(n===0){cnt.innerHTML="";return;}
-  cnt.innerHTML='<span class="cc"><b>'+n+'</b> نویسه</span><span class="cc"><b>'+seg+'</b> بخش</span>';
+  cnt.innerHTML='<span class="cc"><b>'+n+'</b> '+tr("counter.chars")+'</span><span class="cc"><b>'+seg+'</b> '+tr("counter.parts")+'</span>';
 }
 
 let isFs=false;

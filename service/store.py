@@ -285,6 +285,37 @@ class Store:
             c["unread"] = 0
         return pinned + normal + blocked
 
+    def tab_counts(self):
+        meta = self._meta_map()
+        unread = {}
+        for r in self.conn.execute(
+            "SELECT number, COUNT(*) AS c FROM messages "
+            "WHERE deleted=0 AND direction='in' AND read=0 GROUP BY number"
+        ).fetchall():
+            unread[r["number"]] = r["c"]
+        members = {}
+        for r in self.conn.execute(
+            "SELECT folder_id, number FROM folder_chats"
+        ).fetchall():
+            members.setdefault(r["number"], []).append(r["folder_id"])
+        all_unread = 0
+        all_unmuted = False
+        folders = {}
+        for number, cnt in unread.items():
+            m = meta.get(number, {"muted": 0, "blocked": 0})
+            if m.get("blocked"):
+                continue
+            muted = bool(m.get("muted"))
+            all_unread += cnt
+            if not muted:
+                all_unmuted = True
+            for fid in members.get(number, ()):
+                folder = folders.setdefault(str(fid), {"unread": 0, "unmuted": False})
+                folder["unread"] += cnt
+                if not muted:
+                    folder["unmuted"] = True
+        return {"all": {"unread": all_unread, "unmuted": all_unmuted}, "folders": folders}
+
     def _meta_map(self):
         rows = self.conn.execute(
             "SELECT number, pinned, muted, blocked, sort_order FROM convmeta"

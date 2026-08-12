@@ -1,14 +1,14 @@
+applyStaticI18n();
 document.getElementById("themeBtn").innerHTML=SVG.moon;
 document.getElementById("paletteBtn").innerHTML=SVG.palette;
 document.getElementById("fsBtn").innerHTML=SVG.fs;
-document.getElementById("blockedBtn").innerHTML=SVG.block;
+document.getElementById("langBtn").innerHTML=SVG.globe;
 document.getElementById("settingsBtn").innerHTML=SVG.gear;
 document.getElementById("chatSearchBtn").innerHTML=SVG.search;
 document.getElementById("renameBtn").innerHTML=SVG.edit;
 document.getElementById("calBtn").innerHTML=SVG.calendar;
 document.getElementById("calPrev").innerHTML=SVG.back;
 document.getElementById("calNext").innerHTML=SVG.back;
-document.getElementById("calNext").style.transform="scaleX(-1)";
 document.getElementById("fab").innerHTML=SVG.compose;
 
 document.getElementById("pmBack").innerHTML=SVG.back;
@@ -21,9 +21,10 @@ document.getElementById("pmBack").onclick=()=>pmShowAdd(false);
 document.getElementById("pmSave").onclick=pmSaveContact;
 document.getElementById("folderModal").onclick=(e)=>{if(e.target.id==="folderModal")closeFolderSheet();};
 document.getElementById("s_showall").onchange=(e)=>{localStorage.setItem("mb_hideAll",e.target.checked?"0":"1");if(!e.target.checked&&currentTab==="all"){const en=enabledFolders();currentTab=en.length?en[0].id:"blocked";}renderTabs();convSig="";loadConvs();};
+document.getElementById("s_showblocked").onchange=(e)=>{localStorage.setItem("mb_hideBlocked",e.target.checked?"0":"1");if(!e.target.checked&&currentTab==="blocked")currentTab=defaultTab();renderTabs();convSig="";loadConvs();};
 document.getElementById("manageModal").onclick=(e)=>{if(e.target.id==="manageModal")closeManage();};
 document.getElementById("renameBtn").onclick=rename;
-document.getElementById("blockedBtn").onclick=toggleBlockedView;
+document.getElementById("langBtn").onclick=openLangMenu;
 document.getElementById("settingsBtn").onclick=openSettings;
 document.getElementById("fsBtn").onclick=toggleFullscreen;
 document.getElementById("themeBtn").onclick=toggleTheme;
@@ -132,6 +133,19 @@ function tickLoop(){
   loadConvs();refreshActive();
   sendPresence();
   setTimeout(tickLoop,REFRESH_MS);
+}
+document.querySelectorAll('input[name="lang"]').forEach(r=>r.onchange=(e)=>{if(e.target.checked)setLang(e.target.value);});
+function onLangChange(){
+  applyStaticI18n();
+  renderTabs();
+  convSig="";loadConvs();
+  if(searchActive){renderSearchSkeleton();runSearch(true);}
+  if(active!==null&&threadData){threadSig="";buildThread(threadData,true);}
+  updateCounter();
+  updateDateChip();
+  if(selMode)updateIsland();
+  const cp=document.getElementById("calPop");
+  if(cp&&cp.classList.contains("show"))renderCal();
 }
 applyTheme();applyAccent();
 loadStatus();loadConvs();loadFolders();sendPresence();

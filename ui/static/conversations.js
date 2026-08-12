@@ -19,11 +19,11 @@ function convRow(box,c){
       box.insertBefore(dragEl,after?div.nextSibling:div);
     };
   }
-  const badge=(c.unread>0&&!c.blocked)?'<span class="badge">'+c.unread+"</span>":"";
+  const badge=(c.unread>0&&!c.blocked)?'<span class="badge'+(c.muted?" muted":"")+'">'+c.unread+"</span>":"";
   const st=c.last_direction==="out"?tick(c.last_status):"";
-  const pin=c.pinned?'<span class="ico pin" title="سنجاق‌شده">📌</span>':"";
-  const mute=c.muted?'<span class="ico" title="بی‌صدا">🔇</span>':"";
-  const blk=c.blocked?'<span class="ico" title="مسدود">🚫</span>':"";
+  const pin=c.pinned?'<span class="ico pin" title="'+esc(tr("tt.pinned"))+'">📌</span>':"";
+  const mute=c.muted?'<span class="ico" title="'+esc(tr("tt.muted"))+'">🔇</span>':"";
+  const blk=c.blocked?'<span class="ico" title="'+esc(tr("tt.blockedIcon"))+'">🚫</span>':"";
   div.innerHTML=
     chatCheck()+
     '<div class="avatar" style="background:'+colorFor(c.number||lb)+'">'+esc(initial(c.name,c.number))+"</div>"+
@@ -31,7 +31,7 @@ function convRow(box,c){
     '<span class="row-icons">'+pin+'<span class="item-time">'+esc(c.ts||"")+'</span></span></div>'+
     '<div class="item-bot"><span class="item-last">'+st+esc(c.last)+'</span>'+
     '<span class="row-icons">'+blk+mute+badge+'</span></div></div>'+
-    '<span class="drag-handle" title="جابه‌جایی">⠿</span>';
+    '<span class="drag-handle" title="'+esc(tr("tt.move"))+'">⠿</span>';
   if(selMode==="chats"){div.onclick=()=>toggleChat(c.number);}
   else{div.onclick=()=>openThread(c.number);}
   div.oncontextmenu=(e)=>{e.preventDefault();openRowMenu(e.clientX,e.clientY,c);};
@@ -46,7 +46,7 @@ function buildConvRows(box,listData){
   else if(currentTab==="all")rows=listData.filter(c=>!c.blocked);
   else rows=listData;
   if(!rows.length){
-    box.innerHTML='<div class="empty-list">'+(currentTab==="blocked"?"چت مسدودی نیست":"هیچ پیامی نیست")+'</div>';
+    box.innerHTML='<div class="empty-list">'+(currentTab==="blocked"?tr("list.noBlocked"):tr("list.noMessages"))+'</div>';
     return;
   }
   rows.forEach(c=>convRow(box,c));
@@ -123,10 +123,10 @@ function renderSearchSkeleton(){
   box.classList.remove("selecting");
   box.innerHTML="";
   if(searchConvs.length){
-    box.appendChild(secHeaderEl("چت‌ها"));
+    box.appendChild(secHeaderEl(tr("sec.chats")));
     searchConvs.forEach(c=>convRow(box,c));
   }
-  box.appendChild(secHeaderEl("پیام‌ها"));
+  box.appendChild(secHeaderEl(tr("sec.messages")));
   const wrap=document.createElement("div");wrap.id="msgResults";box.appendChild(wrap);
   msgResults.forEach(r=>wrap.appendChild(msgResultRow(r)));
   const sent=document.createElement("div");sent.id="searchSentinel";sent.className="search-sentinel";
@@ -148,10 +148,10 @@ function snippetHtml(r){
 }
 
 function msgResultRow(r){
-  const nm=r.name||r.number||"ناشناس";
+  const nm=r.name||r.number||tr("label.unknown");
   const div=document.createElement("div");
   div.className="msg-result res-fresh";
-  const blk=r.blocked?'<span class="mr-blk" title="مسدود">🚫</span> ':"";
+  const blk=r.blocked?'<span class="mr-blk" title="'+esc(tr("tt.blockedIcon"))+'">🚫</span> ':"";
   div.innerHTML=
     '<div class="avatar" style="background:'+colorFor(r.number||nm)+'">'+esc(initial(r.name,r.number))+"</div>"+
     '<div class="mr-body"><div class="mr-top"><span class="mr-name">'+blk+esc(nm)+'</span>'+
@@ -201,8 +201,8 @@ async function runSearch(reset){
 function updateSentinel(){
   const s=document.getElementById("searchSentinel");
   if(!s)return;
-  if(searchLoading)s.textContent=msgResults.length?"در حال بارگذاری…":"";
-  else if(!msgResults.length&&searchDone)s.textContent="پیامی یافت نشد";
+  if(searchLoading)s.textContent=msgResults.length?tr("search.loading"):"";
+  else if(!msgResults.length&&searchDone)s.textContent=tr("search.noResults");
   else s.textContent="";
 }
 

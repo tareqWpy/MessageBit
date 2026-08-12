@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__APP_NAME__</title>
+<script>(function(){try{var l=localStorage.getItem("mb_lang");var lang=l==="en"?"en":"fa";document.documentElement.setAttribute("lang",lang);document.documentElement.setAttribute("dir",lang==="en"?"ltr":"rtl");}catch(e){}})();</script>
 <link rel="stylesheet" href="/static/style.css?v=__ASSETVER__">
 </head>
 <body>
@@ -11,46 +12,46 @@
   <div class="side">
     <div class="side-head">
       <div class="brand">
-        <h1 title="نسخه __VERSION__">__APP_NAME__ <span style="font-size:11px;color:var(--muted);font-weight:400">v__VERSION__</span></h1>
+        <h1>__APP_NAME__ <span style="font-size:11px;color:var(--muted);font-weight:400">v__VERSION__</span></h1>
         <div class="tools">
-          <button class="icon-btn" id="themeBtn" title="روشن/تاریک"></button>
-          <button class="icon-btn" id="paletteBtn" title="رنگ برنامه"></button>
-          <button class="icon-btn" id="blockedBtn" title="مسدودشده‌ها"></button>
-          <button class="icon-btn" id="fsBtn" title="تمام صفحه"></button>
-          <button class="icon-btn" id="settingsBtn" title="تنظیمات"></button>
+          <button class="icon-btn" id="themeBtn" data-i18n-title="tt.theme"></button>
+          <button class="icon-btn" id="paletteBtn" data-i18n-title="tt.palette"></button>
+          <button class="icon-btn" id="langBtn" data-i18n-title="tt.language"></button>
+          <button class="icon-btn" id="fsBtn" data-i18n-title="tt.fullscreen"></button>
+          <button class="icon-btn" id="settingsBtn" data-i18n-title="tt.settings"></button>
         </div>
       </div>
       <div class="tabs" id="tabs" style="display:none"></div>
     </div>
     <div class="searchbar" id="searchWrap">
       <div class="search-input">
-        <input id="search" placeholder="جستجو در گفتگوها و متن پیام‌ها…">
-        <button class="cal-btn" id="calBtn" title="فیلتر تاریخ"></button>
+        <input id="search" data-i18n-ph="ph.search">
+        <button class="cal-btn" id="calBtn" data-i18n-title="tt.dateFilter"></button>
       </div>
       <div class="date-chip" id="dateChip" style="display:none"></div>
     </div>
     <div class="list" id="list"></div>
-    <button class="fab" id="fab" title="پیام جدید"></button>
+    <button class="fab" id="fab" data-i18n-title="tt.newMessage"></button>
   </div>
 
   <div class="main">
     <div class="chat-head" id="chatHead" style="display:none">
       <div class="avatar" id="headAvatar"></div>
       <div class="ttl"><div class="name" id="headName"></div><div class="num" id="headNum"></div></div>
-      <div class="chat-search" id="chatSearch"><input id="chatSearchInput" placeholder="جستجو در این گفتگو…"></div>
-      <button class="icon-btn" id="chatSearchBtn" title="جستجو در گفتگو"></button>
-      <button class="icon-btn" id="renameBtn" title="نام‌گذاری مخاطب"></button>
+      <div class="chat-search" id="chatSearch"><input id="chatSearchInput" data-i18n-ph="ph.searchInChat"></div>
+      <button class="icon-btn" id="chatSearchBtn" data-i18n-title="tt.searchInChat"></button>
+      <button class="icon-btn" id="renameBtn" data-i18n-title="tt.renameContact"></button>
     </div>
     <div class="thread" id="thread"></div>
     <button class="unread-pill" id="unreadPill"></button>
-    <div class="empty" id="empty"><div class="big">✉</div><div>یک گفتگو را انتخاب کن یا «پیام جدید» بزن</div></div>
+    <div class="empty" id="empty"><div class="big">✉</div><div data-i18n="empty.pickChat"></div></div>
     <div class="composer" id="composer" style="display:none">
       <div class="compose-num" id="composeNum" style="display:none">
-        <input id="numInput" type="text" inputmode="tel" placeholder="شماره گیرنده (مثال: 09xxxxxxxxx)">
+        <input id="numInput" type="text" inputmode="tel" data-i18n-ph="ph.recipient">
       </div>
       <div class="compose-row">
-        <textarea id="text" placeholder="متن پیام…  (ارسال: Ctrl+Enter)"></textarea>
-        <button class="send-btn" id="sendBtn" title="ارسال">➤</button>
+        <textarea id="text" data-i18n-ph="ph.messageText"></textarea>
+        <button class="send-btn" id="sendBtn" data-i18n-title="tt.send">➤</button>
       </div>
       <div class="counter" id="counter"></div>
     </div>
@@ -59,47 +60,54 @@
 
 <div class="modal-bg" id="settingsModal">
   <div class="modal">
-    <h2>تنظیمات</h2>
-    <div class="field"><label>IP مودم</label><input id="s_ip"></div>
-    <div class="field"><label>نام کاربری</label><input id="s_user"></div>
-    <div class="field"><label>رمز عبور (خالی = بدون تغییر)</label><input id="s_pass" type="password" placeholder="••••••"></div>
-    <div class="field numrow"><label>فاصله‌ی بررسی (ثانیه)</label><input id="s_interval" type="number" min="1"></div>
-    <div class="field numrow"><label>نگه‌داشتن چند پیام دریافتی روی مودم</label><input id="s_keep" type="number" min="0"></div>
-    <div class="field numrow"><label>نگه‌داشتن چند پیام ارسالی روی مودم</label><input id="s_keepsent" type="number" min="0"></div>
-    <div class="field numrow"><label>نوتیف بعد از چند ثانیه بی‌فعالیتی (حتی داخل همان چت)</label><input id="s_idle" type="number" min="0"></div>
-    <div class="field rowf"><label>حذف خودکار دریافتی از مودم</label>
-      <label class="switch"><input type="checkbox" id="s_autodel"><span class="slider"></span></label></div>
-    <div class="field rowf"><label>مدیریت خودکار صندوق ارسالی</label>
-      <label class="switch"><input type="checkbox" id="s_drainout"><span class="slider"></span></label></div>
-    <div class="field rowf"><label>پخش صدا هنگام نوتیف</label>
-      <label class="switch"><input type="checkbox" id="s_sound"><span class="slider"></span></label></div>
-    <div class="field rowf"><label>نوتیف سفارشی گوشه‌ی صفحه</label>
-      <label class="switch"><input type="checkbox" id="s_customnotif"><span class="slider"></span></label></div>
-    <div class="field numrow"><label>مدت نمایش نوتیف (ثانیه)</label>
-      <input type="number" id="s_notifdur" min="2" max="30"></div>
-    <div class="field"><label>محل نمایش نوتیف</label>
+    <h2 data-i18n="settings.title"></h2>
+    <div class="field"><label data-i18n="settings.language"></label>
       <div class="radio-row">
-        <label class="radio-opt"><input type="radio" name="notifpos" value="top-right"><span class="dot"></span><span>بالا راست</span></label>
-        <label class="radio-opt"><input type="radio" name="notifpos" value="bottom-right"><span class="dot"></span><span>پایین راست</span></label>
+        <label class="radio-opt"><input type="radio" name="lang" value="fa"><span class="dot"></span><span>فارسی</span></label>
+        <label class="radio-opt"><input type="radio" name="lang" value="en"><span class="dot"></span><span>English</span></label>
       </div></div>
-    <div class="field rowf"><label>نمایش تب «همه چت‌ها»</label>
+    <div class="field"><label data-i18n="settings.modemIp"></label><input id="s_ip"></div>
+    <div class="field"><label data-i18n="settings.username"></label><input id="s_user"></div>
+    <div class="field"><label data-i18n="settings.password"></label><input id="s_pass" type="password" placeholder="••••••"></div>
+    <div class="field numrow"><label data-i18n="settings.pollInterval"></label><input id="s_interval" type="number" min="1"></div>
+    <div class="field numrow"><label data-i18n="settings.keepReceived"></label><input id="s_keep" type="number" min="0"></div>
+    <div class="field numrow"><label data-i18n="settings.keepSent"></label><input id="s_keepsent" type="number" min="0"></div>
+    <div class="field numrow"><label data-i18n="settings.idleNotify"></label><input id="s_idle" type="number" min="0"></div>
+    <div class="field rowf"><label data-i18n="settings.autoDelete"></label>
+      <label class="switch"><input type="checkbox" id="s_autodel"><span class="slider"></span></label></div>
+    <div class="field rowf"><label data-i18n="settings.drainOutbox"></label>
+      <label class="switch"><input type="checkbox" id="s_drainout"><span class="slider"></span></label></div>
+    <div class="field rowf"><label data-i18n="settings.notifySound"></label>
+      <label class="switch"><input type="checkbox" id="s_sound"><span class="slider"></span></label></div>
+    <div class="field rowf"><label data-i18n="settings.customNotif"></label>
+      <label class="switch"><input type="checkbox" id="s_customnotif"><span class="slider"></span></label></div>
+    <div class="field numrow"><label data-i18n="settings.notifDuration"></label>
+      <input type="number" id="s_notifdur" min="2" max="30"></div>
+    <div class="field"><label data-i18n="settings.notifPosition"></label>
+      <div class="radio-row">
+        <label class="radio-opt"><input type="radio" name="notifpos" value="top-right"><span class="dot"></span><span data-i18n="settings.posTopRight"></span></label>
+        <label class="radio-opt"><input type="radio" name="notifpos" value="bottom-right"><span class="dot"></span><span data-i18n="settings.posBottomRight"></span></label>
+      </div></div>
+    <div class="field rowf"><label data-i18n="settings.showAllTab"></label>
       <label class="switch"><input type="checkbox" id="s_showall"><span class="slider"></span></label></div>
-    <div class="note warn">توجه: تغییرات IP و رمز مودم فقط پس از بستن و باز کردن دوباره‌ی برنامه اعمال می‌شوند.</div>
+    <div class="field rowf"><label data-i18n="settings.showBlockedTab"></label>
+      <label class="switch"><input type="checkbox" id="s_showblocked"><span class="slider"></span></label></div>
+    <div class="note warn" data-i18n="settings.restartNote"></div>
     <div class="modal-foot">
-      <button class="btn" id="saveSettings">ذخیره</button>
-      <button class="btn ghost" id="closeSettings">بستن</button>
+      <button class="btn" id="saveSettings" data-i18n="btn.save"></button>
+      <button class="btn ghost" id="closeSettings" data-i18n="btn.close"></button>
     </div>
   </div>
 </div>
 
 <div class="modal-bg" id="contactModal">
   <div class="modal">
-    <h2 id="contactModalTitle">مخاطب جدید</h2>
-    <div class="field"><label>نام</label><input id="c_name"></div>
-    <div class="field"><label>شماره</label><input id="c_number" type="text" inputmode="tel" style="direction:ltr;text-align:right"></div>
+    <h2 id="contactModalTitle" data-i18n="contact.newTitle"></h2>
+    <div class="field"><label data-i18n="field.name"></label><input id="c_name"></div>
+    <div class="field"><label data-i18n="field.number"></label><input id="c_number" type="text" inputmode="tel" style="direction:ltr"></div>
     <div class="modal-foot">
-      <button class="btn" id="saveContact">ذخیره</button>
-      <button class="btn ghost" id="closeContact">بستن</button>
+      <button class="btn" id="saveContact" data-i18n="btn.save"></button>
+      <button class="btn ghost" id="closeContact" data-i18n="btn.close"></button>
     </div>
   </div>
 </div>
@@ -108,16 +116,16 @@
   <div class="modal sheet">
     <div class="sheet-panes" id="pmPanes">
       <div class="sheet-pane list">
-        <div class="sheet-head">پیام جدید</div>
-        <div class="sheet-search"><input id="pickSearch" placeholder="جستجوی مخاطب…"></div>
+        <div class="sheet-head" data-i18n="sheet.newMessage"></div>
+        <div class="sheet-search"><input id="pickSearch" data-i18n-ph="ph.searchContact"></div>
         <div class="sheet-list" id="pickList"></div>
       </div>
       <div class="sheet-pane add">
-        <div class="sheet-head with-back"><button class="s-back" id="pmBack"></button><span>مخاطب جدید</span></div>
+        <div class="sheet-head with-back"><button class="s-back" id="pmBack"></button><span data-i18n="sheet.newContact"></span></div>
         <div class="sheet-form">
-          <div class="field"><label>نام</label><input id="pm_name"></div>
-          <div class="field"><label>شماره</label><input id="pm_number" type="text" inputmode="tel" style="direction:ltr;text-align:right"></div>
-          <button class="btn" id="pmSave">ذخیره</button>
+          <div class="field"><label data-i18n="field.name"></label><input id="pm_name"></div>
+          <div class="field"><label data-i18n="field.number"></label><input id="pm_number" type="text" inputmode="tel" style="direction:ltr"></div>
+          <button class="btn" id="pmSave" data-i18n="btn.save"></button>
         </div>
       </div>
     </div>
@@ -126,31 +134,31 @@
 
 <div class="modal-bg" id="folderModal">
   <div class="modal sheet">
-    <div class="sheet-head">افزودن به پوشه</div>
+    <div class="sheet-head" data-i18n="sheet.addToFolder"></div>
     <div class="sheet-list" id="folderList"></div>
   </div>
 </div>
 
 <div class="modal-bg" id="manageModal">
   <div class="modal sheet">
-    <div class="sheet-head">مدیریت پوشه‌ها</div>
+    <div class="sheet-head" data-i18n="sheet.manageFolders"></div>
     <div class="sheet-list" id="manageList"></div>
   </div>
 </div>
 
 <div class="modal-bg" id="confirmModal">
   <div class="modal sm">
-    <h2 id="confirmTitle">تأیید</h2>
+    <h2 id="confirmTitle" data-i18n="confirm.title"></h2>
     <p class="msg" id="confirmMsg"></p>
     <div class="modal-foot">
-      <button class="btn danger" id="confirmYes">تأیید</button>
-      <button class="btn ghost" id="confirmNo">لغو</button>
+      <button class="btn danger" id="confirmYes" data-i18n="btn.confirm"></button>
+      <button class="btn ghost" id="confirmNo" data-i18n="btn.cancel"></button>
     </div>
   </div>
 </div>
 
 <div class="palette" id="palette">
-  <div class="pt">رنگ اصلی برنامه</div>
+  <div class="pt" data-i18n="palette.title"></div>
   <div class="swatches" id="swatches"></div>
 </div>
 
@@ -158,15 +166,15 @@
 <div class="calpop" id="calPop">
   <div class="cal-top">
     <div class="cal-modes">
-      <button class="cal-mode" id="calModeJ">شمسی</button>
-      <button class="cal-mode" id="calModeG">میلادی</button>
+      <button class="cal-mode" id="calModeJ" data-i18n="cal.jalali"></button>
+      <button class="cal-mode" id="calModeG" data-i18n="cal.gregorian"></button>
     </div>
-    <button class="cal-clear" id="calClear">پاک کردن</button>
+    <button class="cal-clear" id="calClear" data-i18n="cal.clear"></button>
   </div>
   <div class="cal-nav">
-    <button class="cal-arrow" id="calPrev" aria-label="ماه قبل"></button>
+    <button class="cal-arrow" id="calPrev" data-i18n-aria="tt.prevMonth"></button>
     <span class="cal-label" id="calLabel"></span>
-    <button class="cal-arrow" id="calNext" aria-label="ماه بعد"></button>
+    <button class="cal-arrow" id="calNext" data-i18n-aria="tt.nextMonth"></button>
   </div>
   <div class="cal-week" id="calWeek"></div>
   <div class="cal-grid" id="calGrid"></div>
@@ -175,6 +183,7 @@
 <div class="toast" id="toast"></div>
 
 <script>window.MB={token:"__TOKEN__",appName:"__APP_NAME__",version:"__VERSION__"};</script>
+<script src="/static/i18n.js?v=__ASSETVER__"></script>
 <script src="/static/state.js?v=__ASSETVER__"></script>
 <script src="/static/helpers.js?v=__ASSETVER__"></script>
 <script src="/static/conversations.js?v=__ASSETVER__"></script>

@@ -18,7 +18,7 @@ function tick(status){
   if(status==="pending")return " ⌛";
   return "";
 }
-function label(c){return c.name||c.number||"ناشناس";}
+function label(c){return c.name||c.number||tr("label.unknown");}
 function activelyViewing(){return focused&&(Date.now()-lastActivity<5000);}
 
 const ACCENTS=[
@@ -77,9 +77,9 @@ function togglePalette(e){
 function confirmModal(message,title,yesLabel){
   return new Promise(resolve=>{
     const bg=document.getElementById("confirmModal");
-    document.getElementById("confirmTitle").textContent=title||"تأیید";
+    document.getElementById("confirmTitle").textContent=title||tr("confirm.title");
     document.getElementById("confirmMsg").textContent=message;
-    document.getElementById("confirmYes").textContent=yesLabel||"تأیید";
+    document.getElementById("confirmYes").textContent=yesLabel||tr("btn.confirm");
     const yes=document.getElementById("confirmYes"),no=document.getElementById("confirmNo");
     function done(v){bg.classList.remove("show");yes.onclick=null;no.onclick=null;resolve(v);}
     yes.onclick=()=>done(true);
@@ -93,6 +93,7 @@ async function loadStatus(){
     const s=await api("/api/status");
     if(typeof s.attending==="boolean")ATTENDING=s.attending;
     if(typeof s.poll_interval==="number")REFRESH_MS=Math.max(1000,Math.min(4000,s.poll_interval*1000));
+    if(s.tab_counts){tabCounts=s.tab_counts;if(typeof updateTabBadges==="function")updateTabBadges();}
     document.title=(s.unread>0?"("+s.unread+") ":"")+APP_NAME;
   }catch(e){}
 }
