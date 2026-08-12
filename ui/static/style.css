@@ -55,7 +55,7 @@ button,input,textarea{font-family:inherit}
   border:0;color:var(--text);font-size:13px}
 .searchbar input:focus{outline:none;box-shadow:0 0 0 1px var(--line2)}
 
-.list{flex:1;overflow-y:auto;scrollbar-gutter:stable}
+.list{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable}
 .sec-header{padding:12px 16px 6px;font-size:12px;font-weight:700;color:var(--muted);
   letter-spacing:.02em;display:flex;align-items:center;gap:9px;user-select:none}
 .sec-header .ln{flex:1;height:1px;background:var(--line)}

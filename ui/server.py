@@ -393,6 +393,13 @@ def create_app(ctx):
                 merged[key] = incoming[key]
         saved = appconfig.save(merged)
         config.update(saved)
+        if "language" in incoming:
+            apply_lang = ui_state.get("apply_language")
+            if apply_lang:
+                try:
+                    apply_lang(config.get("language", "fa"))
+                except Exception:
+                    log.warning("apply_language failed", exc_info=True)
         if poller:
             poller.interval = int(config["poll_interval"])
             poller.auto_delete = bool(config["auto_delete"])

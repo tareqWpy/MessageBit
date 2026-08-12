@@ -194,6 +194,14 @@ def build_context():
     }
 
 
+def build_tray_menu(lang, on_open, on_quit):
+    import pystray
+    return pystray.Menu(
+        pystray.MenuItem(i18n.t(lang, "tray.open"), lambda icon, item: on_open(), default=True),
+        pystray.MenuItem(i18n.t(lang, "tray.quit"), lambda icon, item: on_quit(icon)),
+    )
+
+
 def make_tray(on_open, on_quit, lang="fa"):
     try:
         import pystray
@@ -210,11 +218,8 @@ def make_tray(on_open, on_quit, lang="fa"):
         draw.rectangle([14, 20, 50, 44], outline=(59, 130, 246), width=3)
         draw.polygon([(24, 44), (24, 54), (34, 44)], fill=(59, 130, 246))
 
-    menu = pystray.Menu(
-        pystray.MenuItem(i18n.t(lang, "tray.open"), lambda icon, item: on_open(), default=True),
-        pystray.MenuItem(i18n.t(lang, "tray.quit"), lambda icon, item: on_quit(icon)),
-    )
-    icon = pystray.Icon("messagebit", image, WINDOW_TITLE, menu)
+    icon = pystray.Icon("messagebit", image, WINDOW_TITLE,
+                        build_tray_menu(lang, on_open, on_quit))
     return icon
 
 
@@ -288,6 +293,17 @@ def main():
         webbrowser.open(url)
 
     icon = make_tray(open_window, quit_app, cfg.get("language", "fa"))
+
+    def apply_language(lang):
+        if icon is None:
+            return
+        try:
+            icon.menu = build_tray_menu(lang, open_window, quit_app)
+            icon.update_menu()
+        except Exception:
+            log.warning("apply_language failed", exc_info=True)
+
+    ui_state["apply_language"] = apply_language
 
     try:
         import webview
