@@ -27,7 +27,7 @@ html,body{margin:0;background:transparent;overflow:hidden}
 @keyframes slideout{from{opacity:1}to{opacity:0}}
 @keyframes pulse{0%{background:transparent}40%{background:rgba(128,128,128,.18)}100%{background:transparent}}
 .av{flex:0 0 auto;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;
-  justify-content:center;color:#fff;font-weight:700;font-size:19px}
+  justify-content:center;color:#fff;font-weight:700;font-size:19px;position:relative;overflow:hidden}
 .bd{flex:1 1 auto;min-width:0}
 .tp{display:flex;align-items:center;gap:8px}
 .nm{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto}
@@ -38,6 +38,8 @@ html,body{margin:0;background:transparent;overflow:hidden}
 .cl{flex:0 0 auto;background:transparent;border:0;color:var(--muted);cursor:pointer;
   width:26px;height:26px;border-radius:50%;font-size:17px;line-height:1;padding:0}
 .cl:hover{color:var(--text);background:rgba(128,128,128,.16)}
+.av-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.av-emoji{font-size:1.5em;line-height:1}
 </style>
 </head>
 <body>
@@ -50,6 +52,12 @@ const stack=document.getElementById("stack");
 const wrap=document.getElementById("wrap");
 const cards={};
 let duration=6000;
+const NL={
+  fa:{close:"بستن",unknown:"ناشناس",unread:"{n} پیام خوانده‌نشده"},
+  en:{close:"Close",unknown:"Unknown",unread:"{n} unread"}
+};
+let nlang=(function(){try{return localStorage.getItem("mb_lang")==="en"?"en":"fa";}catch(e){return "fa";}})();
+function L(k){return (NL[nlang]||NL.fa)[k];}
 
 function pyapi(){return (window.pywebview&&window.pywebview.api)||null;}
 
@@ -95,7 +103,7 @@ function build(number,name){
     '<div class="av"></div>'+
     '<div class="bd"><div class="tp"><span class="nm"></span>'+
     '<span class="cnt" style="display:none"></span></div><div class="tx"></div></div>'+
-    '<button class="cl" title="بستن">&times;</button>';
+    '<button class="cl" title="'+L("close")+'">&times;</button>';
   el.addEventListener("click",(e)=>{
     if(e.target.closest(".cl"))return;
     openChat(number);
@@ -108,11 +116,14 @@ function build(number,name){
 
 function pushNotif(entry){
   entry=entry||{};
+  if(entry.lang)nlang=entry.lang==="en"?"en":"fa";
+  document.documentElement.setAttribute("lang",nlang);
+  document.documentElement.setAttribute("dir",nlang==="en"?"ltr":"rtl");
   if(entry.theme)document.documentElement.setAttribute("data-theme",entry.theme);
   if(entry.accent)document.documentElement.style.setProperty("--accent",entry.accent);
   if(entry.duration)duration=Math.max(2000,entry.duration*1000);
   const number=String(entry.number||"");
-  const name=entry.name||number||"ناشناس";
+  const name=entry.name||number||L("unknown");
   const text=(entry.text||"").replace(/\s+/g," ").trim();
   let c=cards[number];
   if(!c)c=build(number,name);
@@ -120,12 +131,21 @@ function pushNotif(entry){
   if(entry.unread!=null&&entry.unread>0)c.count=entry.unread;
   else c.count+=1;
   const av=c.el.querySelector(".av");
-  av.style.background=colorFor(number||name);
-  av.textContent=initial(name,number);
+  const avatar=entry.avatar;
+  let abg="";
+  if(avatar&&avatar.bg){
+    if(avatar.bg.type==="gradient"&&avatar.bg.c1&&avatar.bg.c2)abg="linear-gradient("+(avatar.bg.angle!=null?avatar.bg.angle:135)+"deg,"+avatar.bg.c1+","+avatar.bg.c2+")";
+    else if(avatar.bg.type==="color"&&avatar.bg.color)abg=avatar.bg.color;
+  }
+  av.style.background=abg||colorFor(number||name);
+  av.style.border=(avatar&&avatar.border&&avatar.border.width>0)?(avatar.border.width+"px solid "+(avatar.border.color||"#fff")):"";
+  if(avatar&&avatar.fg&&avatar.fg.type==="image")av.innerHTML='<img class="av-img" src="/avatar/'+encodeURIComponent(number)+'?v='+(avatar.img_v||0)+'">';
+  else if(avatar&&avatar.fg&&avatar.fg.type==="emoji"&&avatar.fg.emoji){av.innerHTML='<span class="av-emoji">'+avatar.fg.emoji+'</span>';}
+  else av.textContent=initial(name,number);
   c.el.querySelector(".nm").textContent=name;
   c.el.querySelector(".tx").textContent=text;
   const cnt=c.el.querySelector(".cnt");
-  if(c.count>1){cnt.style.display="";cnt.textContent=c.count+" پیام خوانده‌نشده";}
+  if(c.count>1){cnt.style.display="";cnt.textContent=L("unread").replace("{n}",c.count);}
   else cnt.style.display="none";
   arm(number);
   measure();
