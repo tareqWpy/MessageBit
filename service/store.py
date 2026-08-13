@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS folder_chats (
   number TEXT,
   PRIMARY KEY (folder_id, number)
 );
+CREATE TABLE IF NOT EXISTS avatars (
+  number TEXT PRIMARY KEY,
+  data TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_messages_number ON messages(number);
 CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
 """
@@ -588,4 +592,39 @@ class Store:
     def delete_contact(self, number):
         with self.lock:
             self.conn.execute("DELETE FROM contacts WHERE number=?", (number,))
+            self.conn.commit()
+
+    def avatars_map(self):
+        import json
+        out = {}
+        for r in self.conn.execute("SELECT number, data FROM avatars").fetchall():
+            try:
+                out[r["number"]] = json.loads(r["data"])
+            except (ValueError, TypeError):
+                pass
+        return out
+
+    def get_avatar(self, number):
+        import json
+        row = self.conn.execute(
+            "SELECT data FROM avatars WHERE number=?", (number,)
+        ).fetchone()
+        if not row:
+            return None
+        try:
+            return json.loads(row["data"])
+        except (ValueError, TypeError):
+            return None
+
+    def set_avatar(self, number, avatar):
+        import json
+        with self.lock:
+            if avatar is None:
+                self.conn.execute("DELETE FROM avatars WHERE number=?", (number,))
+            else:
+                self.conn.execute(
+                    "INSERT INTO avatars (number, data) VALUES (?,?) "
+                    "ON CONFLICT(number) DO UPDATE SET data=excluded.data",
+                    (number, json.dumps(avatar, ensure_ascii=False)),
+                )
             self.conn.commit()

@@ -35,6 +35,11 @@ document.getElementById("saveSettings").onclick=saveSettings;
 document.getElementById("closeSettings").onclick=()=>document.getElementById("settingsModal").classList.remove("show");
 document.getElementById("saveContact").onclick=saveContact;
 document.getElementById("closeContact").onclick=()=>document.getElementById("contactModal").classList.remove("show");
+document.getElementById("bgChoose").onclick=pickBackground;
+document.getElementById("bgRemove").onclick=removeBackground;
+document.querySelectorAll(".modal-x").forEach(b=>b.onclick=()=>{const m=b.closest(".modal-bg");if(!m)return;m.classList.remove("show");if(m.id==="cropModal"&&typeof closeCropper==="function")closeCropper();});
+document.getElementById("c_name").addEventListener("input",()=>{if(avDraft)avPreviewRefresh();});
+initCropperEvents();
 document.getElementById("search").oninput=onSearchInput;
 document.getElementById("calBtn").onclick=toggleCal;
 document.getElementById("calPop").addEventListener("click",(e)=>e.stopPropagation());
@@ -147,6 +152,6 @@ function onLangChange(){
   const cp=document.getElementById("calPop");
   if(cp&&cp.classList.contains("show"))renderCal();
 }
-applyTheme();applyAccent();
+applyTheme();applyAccent();loadBackground();
 loadStatus();loadConvs();loadFolders();sendPresence();
 setTimeout(tickLoop,REFRESH_MS);

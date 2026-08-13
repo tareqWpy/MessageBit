@@ -19,11 +19,12 @@ async function loadFolders(){
 
 function openLangMenu(e){
   e.stopPropagation();
+  document.getElementById("palette").classList.remove("show");
   const cur=currentLang();
   const r=document.getElementById("langBtn").getBoundingClientRect();
   const items=[
-    {act:"fa",icon:cur==="fa"?SVG.check:"",label:"فارسی"},
-    {act:"en",icon:cur==="en"?SVG.check:"",label:"English"}
+    {act:"fa",icon:cur==="fa"?SVG.check:"",label:"فارسی",on:cur==="fa"},
+    {act:"en",icon:cur==="en"?SVG.check:"",label:"English",on:cur==="en"}
   ];
   popMenu(r.left,r.bottom+6,items,(act)=>setLang(act));
 }
@@ -157,11 +158,11 @@ function closeNewMsg(){document.getElementById("newMsgModal").classList.remove("
 async function pmSaveContact(){
   const name=document.getElementById("pm_name").value.trim();
   const number=document.getElementById("pm_number").value.trim();
-  if(!number){toast(tr("toast.numberRequired"));return;}
+  if(!number){toast(tr("toast.numberRequired"),"error");return;}
   const r=await post("/api/contact",{number:number,name:name});
   pickContacts=await api("/api/contacts");
   pmShowAdd(false);renderPick(document.getElementById("pickSearch").value);
-  toast(tr("toast.contactSaved"));
+  toast(tr("toast.contactSaved"),"success");
 }
 function renderPick(q){
   const box=document.getElementById("pickList");
@@ -187,10 +188,23 @@ function renderPick(q){
     list.forEach(c=>{
       const row=document.createElement("div");
       row.className="pick-row";
-      row.innerHTML='<div class="pk-ic" style="background:'+colorFor(c.number)+'">'+esc(initial(c.name,c.number))+'</div>'+
+      row.innerHTML=avatarHtml("pk-ic",c.number,c.name,c.avatar)+
         '<div class="pk-body"><div class="pk-name">'+esc(c.name||c.number)+'</div>'+
-        '<div class="pk-sub">'+esc(c.number)+'</div></div>';
+        '<div class="pk-sub">'+esc(c.number)+'</div></div>'+
+        '<button class="pk-act pk-edit" title="'+esc(tr("tt.edit"))+'">'+SVG.edit+'</button>'+
+        '<button class="pk-act pk-del" title="'+esc(tr("tt.delete"))+'">'+SVG.trash+'</button>';
       row.onclick=()=>{closeNewMsg();openThread(c.number);};
+      row.querySelector(".pk-edit").onclick=(e)=>{e.stopPropagation();closeNewMsg();openContactEdit(c.number,c.name,c.avatar);};
+      row.querySelector(".pk-del").onclick=async(e)=>{
+        e.stopPropagation();
+        const ok=await confirmModal(tr("confirm.deleteContact",{name:c.name||c.number}),tr("contact.delete"),tr("btn.delete"));
+        if(!ok)return;
+        await post("/api/contact/delete",{number:c.number,name:c.name||""});
+        pickContacts=await api("/api/contacts");
+        renderPick(document.getElementById("pickSearch").value);
+        convSig="";loadConvs();
+        toast(tr("toast.contactDeleted"),"success");
+      };
       box.appendChild(row);
     });
   }else if(q){
@@ -199,18 +213,20 @@ function renderPick(q){
 }
 
 let editingContact=null;
-function openContactEdit(number,name){editingContact=number;document.getElementById("contactModalTitle").textContent=tr("contact.editTitle");
+function openContactEdit(number,name,avatar){editingContact=number;document.getElementById("contactModalTitle").textContent=tr("contact.editTitle");
   document.getElementById("c_name").value=name||"";document.getElementById("c_number").value=number||"";
-  document.getElementById("contactModal").classList.add("show");}
+  document.getElementById("contactModal").classList.add("show");
+  buildAvatarEditor(number,avatar||null);}
 async function saveContact(){
   const name=document.getElementById("c_name").value.trim();
   const number=document.getElementById("c_number").value.trim();
-  if(!number){toast(tr("toast.numberRequired"));return;}
+  if(!number){toast(tr("toast.numberRequired"),"error");return;}
   const r=await post("/api/contact",{number:number,name:name});
+  if(typeof avForSave==="function"&&avDraft){avNumber=number;await post("/api/contact/avatar",{number:number,avatar:avForSave()});}
   document.getElementById("contactModal").classList.remove("show");
   convSig="";loadConvs();
   if(active!==null&&r.number)openThread(r.number);
-  toast(tr("toast.saved"));
+  toast(tr("toast.saved"),"success");
 }
 
 async function openSettings(){
@@ -235,6 +251,8 @@ async function openSettings(){
   const _lb=document.querySelector('input[name="lang"][value="'+currentLang()+'"]');
   if(_lb)_lb.checked=true;
   document.getElementById("settingsModal").classList.add("show");
+  const _b=document.querySelector("#settingsModal .modal-body");
+  if(_b)_b.scrollTop=0;
 }
 async function saveSettings(){
   const body={
@@ -255,6 +273,6 @@ async function saveSettings(){
   if(pass)body.modem_pass=pass;
   await post("/api/settings",body);
   document.getElementById("settingsModal").classList.remove("show");
-  toast(tr("toast.saved"));
+  toast(tr("toast.saved"),"success");
 }
 

@@ -163,7 +163,8 @@ def build_context():
             unread = store.unread_count_for(number)
             delivered = False
             try:
-                delivered = notifier.push(number, name, body[:200], message.get("ts"), unread)
+                delivered = notifier.push(number, name, body[:200], message.get("ts"),
+                                          unread, store.get_avatar(number))
             except Exception:
                 log.warning("custom notify failed", exc_info=True)
                 delivered = False
@@ -200,6 +201,30 @@ def build_tray_menu(lang, on_open, on_quit):
         pystray.MenuItem(i18n.t(lang, "tray.open"), lambda icon, item: on_open(), default=True),
         pystray.MenuItem(i18n.t(lang, "tray.quit"), lambda icon, item: on_quit(icon)),
     )
+
+
+def install_tray_rtl(get_lang):
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        from pystray._util import win32
+    except Exception:
+        return
+    original = getattr(win32, "TrackPopupMenuEx", None)
+    if original is None or getattr(original, "_mb_wrapped", False):
+        return
+    tpm_layout_rtl = 0x8000
+
+    def wrapped(hMenu, fuFlags, x, y, hwnd, lptpm):
+        try:
+            if get_lang() == "fa":
+                fuFlags |= tpm_layout_rtl
+        except Exception:
+            pass
+        return original(hMenu, fuFlags, x, y, hwnd, lptpm)
+
+    wrapped._mb_wrapped = True
+    win32.TrackPopupMenuEx = wrapped
 
 
 def make_tray(on_open, on_quit, lang="fa"):
@@ -293,6 +318,7 @@ def main():
         webbrowser.open(url)
 
     icon = make_tray(open_window, quit_app, cfg.get("language", "fa"))
+    install_tray_rtl(lambda: cfg.get("language", "fa"))
 
     def apply_language(lang):
         if icon is None:

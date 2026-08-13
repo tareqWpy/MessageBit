@@ -26,7 +26,7 @@ function openRowMenu(x,y,c){
 function popMenu(x,y,items,onSel){
   const m=document.getElementById("ctxMenu");
   m.innerHTML=items.map(it=>
-    '<div class="ctx-item'+(it.danger?" danger":"")+'" data-act="'+it.act+'">'+
+    '<div class="ctx-item'+(it.danger?" danger":"")+(it.on?" on":"")+'" data-act="'+it.act+'">'+
     '<span class="ci-ico">'+it.icon+'</span>'+it.label+'</div>').join("");
   m.querySelectorAll(".ctx-item").forEach(el=>el.onclick=(ev)=>{ev.stopPropagation();onSel(el.dataset.act);closeMenu();});
   m.classList.add("show");menuOpen=true;

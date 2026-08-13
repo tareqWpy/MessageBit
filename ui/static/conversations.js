@@ -26,7 +26,7 @@ function convRow(box,c){
   const blk=c.blocked?'<span class="ico" title="'+esc(tr("tt.blockedIcon"))+'">🚫</span>':"";
   div.innerHTML=
     chatCheck()+
-    '<div class="avatar" style="background:'+colorFor(c.number||lb)+'">'+esc(initial(c.name,c.number))+"</div>"+
+    avatarHtml("avatar",c.number,c.name,c.avatar)+
     '<div class="item-body"><div class="item-top"><span class="item-name">'+esc(lb)+'</span>'+
     '<span class="row-icons">'+pin+'<span class="item-time">'+esc(c.ts||"")+'</span></span></div>'+
     '<div class="item-bot"><span class="item-last">'+st+esc(c.last)+'</span>'+
@@ -153,7 +153,7 @@ function msgResultRow(r){
   div.className="msg-result res-fresh";
   const blk=r.blocked?'<span class="mr-blk" title="'+esc(tr("tt.blockedIcon"))+'">🚫</span> ':"";
   div.innerHTML=
-    '<div class="avatar" style="background:'+colorFor(r.number||nm)+'">'+esc(initial(r.name,r.number))+"</div>"+
+    avatarHtml("avatar",r.number,r.name,r.avatar)+
     '<div class="mr-body"><div class="mr-top"><span class="mr-name">'+blk+esc(nm)+'</span>'+
     '<span class="mr-time">'+esc(r.ts||"")+'</span></div>'+
     '<div class="mr-snip">'+snippetHtml(r)+'</div></div>';

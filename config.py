@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 
@@ -94,3 +95,18 @@ def db_path():
 
 def log_path():
     return os.path.join(data_dir(), "messagebit.log")
+
+
+def avatars_dir():
+    path = os.path.join(data_dir(), "avatars")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def avatar_path(number):
+    key = hashlib.sha1((number or "").encode("utf-8")).hexdigest()[:20]
+    return os.path.join(avatars_dir(), key + ".png")
+
+
+def background_path():
+    return os.path.join(data_dir(), "background.img")

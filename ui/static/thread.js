@@ -84,7 +84,7 @@ async function chatBulkAction(act,allBlocked,allMuted){
     await new Promise(r=>setTimeout(r,260));
     await post("/api/conversations/action",{numbers:nums,action:"delete"});
     if(nums.includes(active))closeThread();
-    toast(tr("toast.convsDeleted",{n:nums.length}));
+    toast(tr("toast.convsDeleted",{n:nums.length}),"success");
   }else if(act==="block"){
     await post("/api/conversations/action",{numbers:nums,action:allBlocked?"unblock":"block"});
     if(!allBlocked&&nums.includes(active))closeThread();
@@ -119,7 +119,7 @@ async function deleteConv(number){
   const finish=async()=>{
     await post("/api/conversation/delete",{number:number});
     if(active===number)closeThread();
-    convSig="";loadConvs();toast(tr("toast.convDeleted"));
+    convSig="";loadConvs();toast(tr("toast.convDeleted"),"success");
   };
   if(row){row.classList.add("removing");setTimeout(finish,260);}else finish();
 }
@@ -162,8 +162,7 @@ function buildThread(data,force){
   const chatChanged=data.number!==threadNum;
   threadSig=sig;threadNum=data.number;
   if(force){t.classList.remove("opening");void t.offsetWidth;t.classList.add("opening");}
-  document.getElementById("headAvatar").style.background=colorFor(data.number);
-  document.getElementById("headAvatar").textContent=initial(data.name,data.number);
+  applyAvatarEl(document.getElementById("headAvatar"),data.number,data.name,data.avatar);
   document.getElementById("headName").textContent=data.name||data.number||tr("label.unknown");
   document.getElementById("headNum").textContent=data.number||"";
   t.innerHTML="";
@@ -354,17 +353,17 @@ async function send(){
   if(!text)return;
   let number=active;
   if(composing||!number)number=document.getElementById("numInput").value.trim();
-  if(!number){toast(tr("toast.enterRecipient"));return;}
+  if(!number){toast(tr("toast.enterRecipient"),"error");return;}
   const btn=document.getElementById("sendBtn");btn.disabled=true;
   try{
     const r=await post("/api/send",{number:number,text:text});
     if(r.ok){document.getElementById("text").value="";updateCounter();composing=false;convSig="";openThread(r.number||number);}
-    else toast(tr("toast.sendFailed")+(r.error?": "+r.error:""));
-  }catch(e){toast(tr("toast.sendError"));}
+    else toast(tr("toast.sendFailed")+(r.error?": "+r.error:""),"error");
+  }catch(e){toast(tr("toast.sendError"),"error");}
   btn.disabled=false;
 }
 
-function rename(){if(active!==null)openContactEdit(active,document.getElementById("headName").textContent);}
+function rename(){if(active!==null)openContactEdit(active,document.getElementById("headName").textContent,threadData?threadData.avatar:null);}
 
 function updateCounter(){
   const el=document.getElementById("text");const n=el.value.length;

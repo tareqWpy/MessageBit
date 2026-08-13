@@ -14,6 +14,7 @@ a = Analysis(
     datas=[
         ("assets/icon.png", "assets"),
         ("assets/fonts/*.woff2", "assets/fonts"),
+        ("assets/memoji/*", "assets/memoji"),
         ("ui/static/*", "ui/static"),
         ("ui/templates/*", "ui/templates"),
     ],

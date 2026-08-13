@@ -38,7 +38,7 @@ class Notifier:
     def available(self):
         return sys.platform.startswith("win") and self.window is not None and self.ready
 
-    def push(self, number, name, text, ts=None, unread=None):
+    def push(self, number, name, text, ts=None, unread=None, avatar=None):
         if not self.config.get("notify_custom", True):
             return False
         if not self.available():
@@ -49,6 +49,7 @@ class Notifier:
             "text": text or "",
             "ts": ts,
             "unread": unread,
+            "avatar": avatar,
             "theme": self.ui_state.get("theme") or "dark",
             "accent": self.ui_state.get("accent"),
             "duration": int(self.config.get("notify_duration", 6) or 6),

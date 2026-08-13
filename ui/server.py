@@ -1,3 +1,4 @@
+import base64
 import logging
 import os
 import sys
@@ -127,6 +128,34 @@ class ThemeBody(BaseModel):
     accent: Optional[str] = None
 
 
+class AvatarBody(BaseModel):
+    number: str = ""
+    avatar: Optional[dict] = None
+
+
+class AvatarImageBody(BaseModel):
+    number: str = ""
+    dataurl: str = ""
+
+
+class BackgroundBody(BaseModel):
+    dataurl: str = ""
+
+
+def _decode_dataurl(dataurl, limit=12_000_000):
+    if not dataurl:
+        return None
+    if "," in dataurl:
+        dataurl = dataurl.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(dataurl)
+    except (ValueError, TypeError):
+        return None
+    if not raw or len(raw) > limit:
+        return None
+    return raw
+
+
 def create_app(ctx):
     app = FastAPI(title=APP_NAME, docs_url=None, redoc_url=None, openapi_url=None)
     store = ctx["store"]
@@ -183,6 +212,44 @@ def create_app(ctx):
             return FileResponse(path, media_type="font/woff2")
         return JSONResponse({"error": "not found"}, status_code=404)
 
+    @app.get("/avatar/{number}")
+    def avatar_file(number: str):
+        path = appconfig.avatar_path(to_intl(number))
+        if os.path.exists(path):
+            return FileResponse(path, media_type="image/png",
+                                headers={"Cache-Control": "no-store"})
+        return JSONResponse({"error": "not found"}, status_code=404)
+
+    @app.get("/background")
+    def background_file():
+        path = appconfig.background_path()
+        if os.path.exists(path):
+            return FileResponse(path, headers={"Cache-Control": "no-store"})
+        return JSONResponse({"error": "not found"}, status_code=404)
+
+    @app.get("/memoji/{name}")
+    def memoji_file(name: str):
+        safe = os.path.basename(name)
+        if not safe.endswith(".webp"):
+            safe = safe + ".webp"
+        path = os.path.join(assets_base(), "assets", "memoji", safe)
+        if os.path.exists(path):
+            return FileResponse(path, media_type="image/webp",
+                                headers={"Cache-Control": "max-age=86400"})
+        return JSONResponse({"error": "not found"}, status_code=404)
+
+    @app.get("/api/memoji")
+    def memoji_list():
+        import json
+        path = os.path.join(assets_base(), "assets", "memoji", "index.json")
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as handle:
+                    return json.load(handle)
+            except (ValueError, OSError):
+                return []
+        return []
+
     @app.get("/api/status")
     def status():
         state = poller.status() if poller else {"online": None, "last_error": ""}
@@ -213,7 +280,11 @@ def create_app(ctx):
 
     @app.get("/api/conversations")
     def conversations(q: str = "", folder: int = None):
-        return store.conversations(q, folder=folder)
+        data = store.conversations(q, folder=folder)
+        avatars = store.avatars_map()
+        for c in data:
+            c["avatar"] = avatars.get(c["number"])
+        return data
 
     @app.get("/api/folders")
     def folders_list():
@@ -269,7 +340,11 @@ def create_app(ctx):
     def search(q: str = "", after: float = None, before: float = None,
                cursor: float = None, limit: int = 30):
         limit = max(1, min(50, limit))
-        return store.search_messages(q, after=after, before=before, cursor=cursor, limit=limit)
+        res = store.search_messages(q, after=after, before=before, cursor=cursor, limit=limit)
+        avatars = store.avatars_map()
+        for r in res.get("results", []):
+            r["avatar"] = avatars.get(r.get("number"))
+        return res
 
     @app.get("/api/thread")
     def thread(number: str = "", seen: int = 0):
@@ -277,7 +352,8 @@ def create_app(ctx):
         if seen:
             store.mark_read(number)
         names = store.contacts_map()
-        return {"number": number, "name": names.get(number, ""), "messages": messages}
+        return {"number": number, "name": names.get(number, ""),
+                "avatar": store.get_avatar(number), "messages": messages}
 
     @app.post("/api/conversation/read")
     def conv_read(body: NumberBody):
@@ -370,7 +446,71 @@ def create_app(ctx):
 
     @app.get("/api/contacts")
     def contacts_list():
-        return store.list_contacts()
+        data = store.list_contacts()
+        avatars = store.avatars_map()
+        for c in data:
+            c["avatar"] = avatars.get(c["number"])
+        return data
+
+    @app.post("/api/contact/avatar")
+    def contact_avatar(body: AvatarBody):
+        number = to_intl(body.number.strip())
+        if not number:
+            return JSONResponse({"ok": False, "error": "empty"}, status_code=400)
+        store.set_avatar(number, body.avatar)
+        return {"ok": True}
+
+    @app.post("/api/contact/avatar/image")
+    def contact_avatar_image(body: AvatarImageBody):
+        number = to_intl(body.number.strip())
+        if not number:
+            return JSONResponse({"ok": False, "error": "empty"}, status_code=400)
+        raw = _decode_dataurl(body.dataurl)
+        if raw is None:
+            return JSONResponse({"ok": False, "error": "bad_image"}, status_code=400)
+        with open(appconfig.avatar_path(number), "wb") as handle:
+            handle.write(raw)
+        avatar = store.get_avatar(number) or {}
+        fg = dict(avatar.get("fg") or {})
+        fg["type"] = "image"
+        avatar["fg"] = fg
+        avatar["img_v"] = int(time.time())
+        store.set_avatar(number, avatar)
+        return {"ok": True, "avatar": avatar}
+
+    @app.post("/api/contact/avatar/remove_image")
+    def contact_avatar_remove_image(body: NumberBody):
+        number = to_intl(body.number.strip())
+        path = appconfig.avatar_path(number)
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        avatar = store.get_avatar(number)
+        if avatar and (avatar.get("fg") or {}).get("type") == "image":
+            avatar["fg"] = {"type": "initial"}
+            store.set_avatar(number, avatar)
+        return {"ok": True, "avatar": avatar}
+
+    @app.post("/api/background")
+    def set_background(body: BackgroundBody):
+        raw = _decode_dataurl(body.dataurl)
+        if raw is None:
+            return JSONResponse({"ok": False, "error": "bad_image"}, status_code=400)
+        with open(appconfig.background_path(), "wb") as handle:
+            handle.write(raw)
+        return {"ok": True}
+
+    @app.post("/api/background/clear")
+    def clear_background():
+        path = appconfig.background_path()
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        return {"ok": True}
 
     @app.post("/api/contact/delete")
     def contact_delete(body: ContactBody):
@@ -382,7 +522,9 @@ def create_app(ctx):
 
     @app.get("/api/settings")
     def get_settings():
-        return {key: config.get(key) for key in SETTINGS_READ_KEYS}
+        data = {key: config.get(key) for key in SETTINGS_READ_KEYS}
+        data["background"] = os.path.exists(appconfig.background_path())
+        return data
 
     @app.post("/api/settings")
     async def set_settings(request: Request):
