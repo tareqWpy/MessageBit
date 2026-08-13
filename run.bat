@@ -1,36 +1,25 @@
 @echo off
 setlocal
 
-if exist ".venv\Scripts\python.exe" goto have_env
+set PY=python
+%PY% --version >nul 2>nul
+if not errorlevel 1 goto have_py
+set PY=py -3
+%PY% --version >nul 2>nul
+if not errorlevel 1 goto have_py
+goto no_python
 
-uv --version >nul 2>nul
-if not errorlevel 1 goto use_uv
-goto use_pip
+:have_py
+echo Installing uv (via pip)...
+%PY% -m pip install --upgrade uv
+if errorlevel 1 goto fail
 
-:use_uv
-echo Creating environment with uv...
-uv sync
+echo Syncing dependencies with uv...
+%PY% -m uv sync
 if errorlevel 1 goto fail
-goto have_env
 
-:use_pip
-echo uv not available. Creating .venv with pip...
-where python >nul 2>nul
-if errorlevel 1 goto no_python
-python -m venv .venv
-if errorlevel 1 goto fail
-.venv\Scripts\python.exe -m pip install --upgrade pip >nul
-.venv\Scripts\python.exe -c "import tomllib; d=tomllib.load(open('pyproject.toml','rb')); open('.build-reqs.txt','w').write(chr(10).join(d['project']['dependencies']))"
-if errorlevel 1 goto fail
-.venv\Scripts\python.exe -m pip install -r .build-reqs.txt
-if errorlevel 1 goto fail
-del .build-reqs.txt >nul 2>&1
-goto have_env
-
-:have_env
-set PY=.venv\Scripts\python.exe
-%PY% make_version.py
-%PY% app.py
+%PY% -m uv run python make_version.py
+%PY% -m uv run python app.py
 exit /b %errorlevel%
 
 :no_python

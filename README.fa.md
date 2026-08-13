@@ -45,7 +45,7 @@ git clone https://github.com/tareqWpy/messagebit.git
 
 ## ساخت
 
-هیچ پیش نیازی جز **Python 3.11+** روی `PATH` لازم نیست. فایل `build.bat` اگر [uv](https://docs.astral.sh/uv/) نصب باشد از آن استفاده می کند، وگرنه خودش یک virtual environment محلی می سازد و همه وابستگی ها را با `pip` نصب می کند.
+تنها پیش نیاز، **Python 3.11+** است. فایل `build.bat` خودش [uv](https://docs.astral.sh/uv/) را با `pip` نصب می کند و سپس با uv محیط را می سازد و build می گیرد — بدون هیچ مرحله دستیِ نصب وابستگی و بدون نیاز به اضافه کردن چیزی به `PATH`.
 
 فقط با همین یک دستور، یک فایل اجراییِ تکی ساخته می شود (در PowerShell اول `.\` بگذار):
 
@@ -105,7 +105,7 @@ run.bat
 ## تست
 
 ```bat
-.venv\Scripts\python -m pytest tests/
+python -m uv run pytest tests/
 ```
 
 ۸۲ تست، لایه های پروتکل، ذخیره سازی و FastAPI را پوشش می دهند.
