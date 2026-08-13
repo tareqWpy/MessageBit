@@ -1,7 +1,12 @@
 @echo off
 setlocal
 
-set VER=%1
+set MODE=%1
+if "%MODE%"=="" set /p MODE=Build mode [onedir/onefile] (default onedir):
+if /I "%MODE%"=="onefile" (set MODE=onefile) else (set MODE=onedir)
+set MB_BUILD_MODE=%MODE%
+
+set VER=%2
 if "%VER%"=="" set /p VER=Enter version (e.g. 1.0.0):
 if "%VER%"=="" set VER=1.0.0
 
@@ -27,5 +32,7 @@ uv run python make_version.py %VER%
 uv run pyinstaller --noconfirm --clean messagebit.spec
 
 echo.
-echo Build finished: dist\MessageBit\MessageBit.exe  (version %VER%)
+echo Build finished: mode %MB_BUILD_MODE%, version %VER%
+echo   onedir  -^> dist\MessageBit\MessageBit.exe
+echo   onefile -^> dist\MessageBit.exe
 pause

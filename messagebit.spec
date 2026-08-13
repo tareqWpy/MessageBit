@@ -1,5 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
+
 from PyInstaller.utils.hooks import collect_submodules
+
+ONEFILE = os.environ.get("MB_BUILD_MODE", "onedir").strip().lower() == "onefile"
 
 hiddenimports = []
 hiddenimports += collect_submodules("uvicorn")
