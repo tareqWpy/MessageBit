@@ -1,119 +1,119 @@
 # MessageBit 📩
 
-نرم افزار دسکتاپ ویندوز برای خواندن، آرشیو، ارسال و مدیریت پیامک روی مودم **Neterbit NWR-945X**. این برنامه API خام پیامک مودم را به یک کلاینت پیام رسان به سبک تلگرام تبدیل می کند.
+A Windows desktop app for reading, archiving, sending, and managing SMS on the **Neterbit NWR-945X** MiFi modem — turning the modem's raw SMS API into a Telegram-style messaging client.
 
-> 🌐 Language: [English](README.en.md)
+> 文A زبان: [فارسی](README.fa.md)
 
-دو مشکلی که حل می کند: سقف ۱۰۰ پیامیِ حافظه مودم (پیام ها در یک آرشیو محلی نگه داشته می شوند)، و نمای تک پیامیِ دستگاه؛ به جای اینکه هر پیام جدا دیده شود، همه پیام های هر مخاطب یا شخص در یک صفحه گفتگوی واحد کنار هم نمایش داده می شوند.
+Two problems it solves: the modem's 100-message memory cap (messages are drained into a local archive), and its flat one-message-at-a-time view — instead of each message shown separately, every message with a given contact or person is brought together in a single conversation page.
 
-## ✨ ویژگی ها
+## ✨ Features
 
-- 💬 گفتگوهای گروه بندی شده با آواتار سفارشی (پس زمینه تک رنگ یا گرادیان، بوردر، میموجی سه بعدی، یا عکس کراپ شده)، شمارنده خوانده نشده و تاریخ شمسی
-- 🔍 جستجوی سراسری تمام متن (FTS5) با نرمال سازی فارسی، به علاوه جستجوی درون چت
-- 📁 پوشه ها و تب های سفارشی، سنجاق / بی صدا / مسدود، و خوانده شدن پیام به پیام
-- 🌍 دوزبانه فارسی و انگلیسی با سوییچ آنی و پشتیبانی RTL/LTR
-- 🔔 نوتیفیکیشن سفارشی گوشه صفحه به سبک تلگرام (toast ویندوز به عنوان جایگزین)
-- 🎨 تم روشن و تاریک هماهنگ با سیستم، انتخاب رنگ تاکیدی و عکس پس زمینه چت
-- 🛎️ آیکن system tray، اجرای تک نمونه ای، و poller پس زمینه با backoff تطبیقی
+- 💬 Grouped conversations with custom avatars (solid/gradient background, border, 3D "memoji", or cropped photo), unread counters, and Jalali dates
+- 🔍 Global full-text search (FTS5 trigram) with Persian normalization, plus in-chat search
+- 📁 Custom folders/tabs, pin / mute / block, and per-message read tracking
+- 🌍 Bilingual Persian/English with instant switch and RTL/LTR support
+- 🔔 Custom Telegram-style corner notifications (Windows toast as fallback)
+- 🎨 Light/dark theme following the system, accent color picker, and chat wallpaper
+- 🛎️ System tray, single-instance, and a background poller with adaptive backoff
 
-## 🧱 معماری
+## 🧱 Architecture
 
-سه لایه مستقل: کلاینت پروتکل، لایه ذخیره سازی، و رابط FastAPI که در یک پنجره native با pywebview سرو می شود.
+Three independent layers: protocol client, storage/service, and a FastAPI UI served inside a native pywebview window.
 
 ```
 messagebit/
-  app.py          نقطه ورود: سرور uvicorn + poller + پنجره pywebview + tray
-  winutil.py      همه توابع win32/ctypes
-  config.py       تنظیمات و مسیرهای %APPDATA%\MessageBit
-  i18n.py         ترجمه رشته های سمت بک اند
+  app.py          entry point: uvicorn server + poller + pywebview window + tray
+  winutil.py      all win32/ctypes helpers
+  config.py       settings and %APPDATA%\MessageBit paths
+  i18n.py         backend string translation
   core/
-    protocol.py   کلاینت پروتکل، UCS2، retry/backoff، نرمال سازی فارسی
-    mock.py       مودم شبیه سازی شده برای توسعه بدون دستگاه
+    protocol.py   protocol client, UCS2, retry/backoff, Persian normalization
+    mock.py       simulated modem for device-free development
   service/
-    store.py      دیتابیس SQLite: پیام ها، مخاطبین، پوشه ها، آواتارها، FTS5
-    poller.py     حلقه پس زمینه: دریافت، drain، سینک صندوق ارسال
-    presence.py   منطق «کاربر حاضر است؟» برای تصمیم نوتیفیکیشن
+    store.py      SQLite: messages, contacts, folders, avatars, FTS5
+    poller.py     background loop: fetch, drain, outbox sync
+    presence.py   "is the user present?" logic for notification decisions
   ui/
-    server.py     endpointهای FastAPI و سرو قالب و استاتیک
-    templates/    فایل index.html با زبان و جهت داینامیک، و notify.html
-    static/       جاوااسکریپت وانیلا (۱۰ فایل) و style.css
-  assets/memoji/  ۲۶۳ میموجی دسته بندی شده به همراه index.json
-  tests/          ۸۲ تست (core + store + server)
+    server.py     FastAPI endpoints + template/static serving
+    templates/    index.html (dynamic lang/dir), notify.html
+    static/       vanilla JS (10 files), style.css
+  assets/memoji/  263 categorized memoji + index.json
+  tests/          82 tests (core + store + server)
 ```
 
-## 🚀 پیش نیاز
+## 🚀 Requirements
 
-مدیریت وابستگی و ساخت با [uv](https://docs.astral.sh/uv/) انجام می شود. نصب:
+Dependency management and builds use [uv](https://docs.astral.sh/uv/). Install:
 
 ```
 powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-منبع رسمی وابستگی ها فایل های `pyproject.toml` و `uv.lock` هستند.
+The single source of truth for dependencies is `pyproject.toml` + `uv.lock`.
 
-## ▶️ اجرا (حالت توسعه)
-
-```
-uv run python app.py                       مودم واقعی
-set USE_MOCK=true & uv run python app.py    مودم شبیه سازی شده
-```
-
-یا دابل کلیک روی `run.bat` که با `uv sync` محیط را می سازد و برنامه را اجرا می کند.
-
-## 📦 ساخت خروجی exe
-
-فایل `build.bat` اول حالت ساخت و سپس نسخه را می پرسد:
+## ▶️ Run (development)
 
 ```
-build.bat onedir 1.8.0     ->  dist\MessageBit\MessageBit.exe    پوشه ای، توصیه شده برای توزیع
-build.bat onefile 1.8.0    ->  dist\MessageBit.exe               فایل تکی و قابل جابه جایی
+uv run python app.py                       real modem
+set USE_MOCK=true & uv run python app.py    simulated modem
 ```
 
-- **onedir** — کل پوشه `dist\MessageBit` باید با هم جابه جا شود؛ exe به پوشه `_internal` وابسته است. برای توزیع توصیه می شود.
-- **onefile** — یک فایل exe مستقل و ساده برای جابه جایی. اجرای اول کمی کندتر است و احتمال هشدار اشتباه آنتی ویروس کمی بیشتر.
+Or double-click `run.bat`, which runs `uv sync` and launches the app.
 
-داده ها در `%APPDATA%\MessageBit` ذخیره می شوند (بدون نیاز به دسترسی admin)، پس با تعویض exe آرشیو شما حفظ می شود.
+## 📦 Build
 
-## ⚙️ تنظیمات
-
-از فایل `%APPDATA%\MessageBit\config.json` یا متغیرهای محیطی خوانده می شود (نمونه در `.env.example`). کلیدهای مهم:
-
-- `language` — زبان رابط (`fa` / `en`)
-- `poll_interval` — فاصله poll به ثانیه
-- `auto_delete` — خالی کردن خودکار حافظه مودم هنگام رسیدن به سقف
-- `keep_on_device` — چند پیام آخر پیش از drain روی دستگاه بماند
-- `use_mock` — اجرا با مودم شبیه سازی شده
-
-## 🔒 امنیت
-
-- سرور فقط روی `127.0.0.1` گوش می دهد و از شبکه در دسترس نیست.
-- هر بار اجرا یک توکن تصادفی ساخته می شود و همه درخواست های `/api` بدون آن رد می شوند (محافظت در برابر CSRF و DNS-rebinding).
-- هدرهای Host و Origin بررسی و درخواست های غیرمحلی رد می شوند.
-- مستندات خودکار (`/docs`, `/openapi.json`) غیرفعال است و محتوای پیام ها در لاگ نوشته نمی شود.
-- مودم را روی وای فای امن نگه دار و هرگز به اینترنت expose نکن؛ فریمور دستگاه از سمت خودش ناامن است و خارج از کنترل این برنامه است.
-
-## 📡 نکات دستگاه
-
-همه عملیات پیامک از یک endpoint مودم می گذرد (`xml_action.cgi ... json_message_set`) با احراز هویت HTTP Digest. متن فارسی به صورت UCS2-hex کدگذاری می شود. سقف حافظه: دریافتی ۱۰۰، ارسالی ۵۰، سیم کارت ۱۵ — که poller آن ها را در آرشیو محلی تخلیه می کند.
-
-وضعیت ارسال (✓) قابل اتکاست (تحویل به شبکه)، اما گزارش تحویل واقعی توسط فریمور ارائه نمی شود، پس ✓✓ تضمین شده نیست. جزئیات در `core/protocol.py`.
-
-## 🧪 تست
+`build.bat` asks for the build mode first, then the version:
 
 ```
-uv run pytest tests/     ۸۲ تست (core + store + server)
+build.bat onedir 1.8.0     ->  dist\MessageBit\MessageBit.exe    folder, recommended for distribution
+build.bat onefile 1.8.0    ->  dist\MessageBit.exe               single portable file
 ```
 
-## 🎨 تغییر آیکن برنامه
+- **onedir** — the whole `dist\MessageBit` folder moves together; the exe depends on `_internal`. Recommended for distribution.
+- **onefile** — one self-contained exe, easy to move around. Slightly slower first launch and a bit more prone to antivirus false positives.
 
-یک عکس مربعی PNG با نام `source.png` در پوشه `assets` بگذار، سپس:
+Data lives in `%APPDATA%\MessageBit` (no admin needed), so swapping the exe keeps your archive.
+
+## ⚙️ Configuration
+
+Read from `%APPDATA%\MessageBit\config.json` or environment variables (see `.env.example`). Key settings:
+
+- `language` — UI language (`fa` / `en`)
+- `poll_interval` — poll interval in seconds
+- `auto_delete` — auto-clear modem memory when the cap is reached
+- `keep_on_device` — how many recent messages to keep before draining
+- `use_mock` — run against the simulated modem
+
+## 🔒 Security
+
+- Server binds to `127.0.0.1` only; not reachable from the network.
+- A random token is generated per run; every `/api` call requires it (CSRF and DNS-rebinding protection).
+- Host and Origin headers are validated; non-local requests are rejected.
+- Auto-docs (`/docs`, `/openapi.json`) are disabled; message content is never logged.
+- Keep the modem on trusted Wi-Fi and never expose it to the internet — its firmware is insecure on the device side, outside this app's control.
+
+## 📡 Device notes
+
+All SMS operations go through a single modem endpoint (`xml_action.cgi ... json_message_set`) authenticated with HTTP Digest. Persian text is UCS2-hex encoded. Memory caps: 100 received, 50 sent, 15 SIM — the poller drains them into the local archive.
+
+Send status (✓) is reliable ("delivered to network"), but the firmware exposes no real delivery receipt, so ✓✓ is not guaranteed. See `core/protocol.py` for details.
+
+## 🧪 Testing
+
+```
+uv run pytest tests/     82 tests (core + store + server)
+```
+
+## 🎨 Change the app icon
+
+Put a square PNG named `source.png` in `assets/`, then:
 
 ```
 python make_icons.py
 ```
 
-این یک فایل `assets/icon.ico` چند سایزه (۱۶ تا ۲۵۶) و `assets/icon.png` برای tray می سازد. بعد دوباره build بگیر.
+This generates a multi-size `assets/icon.ico` (16–256) and `assets/icon.png` for the tray. Rebuild afterward.
 
-## 📄 لایسنس
+## 📄 License
 
-منتشر شده تحت لایسنس MIT — استفاده آزاد است به شرط نگه داشتن نوتیس کپی رایت و لایسنس. جزئیات در فایل [LICENSE](LICENSE).
+Released under the MIT License — free to use, provided the copyright and license notice are retained. See [LICENSE](LICENSE).
