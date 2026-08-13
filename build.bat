@@ -1,69 +1,63 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 
 set MODE=%1
-if "%MODE%"=="" set /p MODE=Build mode [onedir/onefile] (default onedir):
-if /I "%MODE%"=="onefile" (set MODE=onefile) else (set MODE=onedir)
+if "%MODE%"=="" set MODE=onefile
+if /I "%MODE%"=="onedir" (set MODE=onedir) else (set MODE=onefile)
 set MB_BUILD_MODE=%MODE%
 
 set VER=%2
-if "%VER%"=="" set /p VER=Enter version (e.g. 1.8.0):
-if "%VER%"=="" set VER=1.0.0
 
 taskkill /F /IM MessageBit.exe >nul 2>&1
 timeout /t 1 /nobreak >nul
 
-where uv >nul 2>nul
-if %errorlevel%==0 goto build_uv
-goto build_venv
+if exist ".venv\Scripts\python.exe" goto have_env
 
-:build_uv
-echo [1/2] uv found. Syncing dependencies...
+uv --version >nul 2>nul
+if not errorlevel 1 goto use_uv
+goto use_pip
+
+:use_uv
+echo Creating environment with uv...
 uv sync
 if errorlevel 1 goto fail
-echo [2/2] Building %MODE% ^| version %VER% ...
-uv run python make_version.py %VER%
-uv run pyinstaller --noconfirm --clean messagebit.spec
-if errorlevel 1 goto fail
-goto done
+goto have_env
 
-:build_venv
-echo uv not found. Falling back to a local virtual environment.
+:use_pip
+echo uv not available. Creating .venv with pip...
 where python >nul 2>nul
-if errorlevel 1 (
-    echo Python not found. Install Python 3.11+ from https://www.python.org/downloads/ and retry.
-    pause
-    exit /b 1
-)
-if not exist .venv (
-    echo [1/4] Creating .venv ...
-    python -m venv .venv
-    if errorlevel 1 goto fail
-)
-call .venv\Scripts\activate.bat
-echo [2/4] Reading dependencies from pyproject.toml ...
-python -c "import tomllib; d=tomllib.load(open('pyproject.toml','rb')); open('.build-reqs.txt','w').write(chr(10).join(d['project']['dependencies']))"
+if errorlevel 1 goto no_python
+python -m venv .venv
 if errorlevel 1 goto fail
-echo [3/4] Installing dependencies ...
-python -m pip install --upgrade pip >nul
-pip install -r .build-reqs.txt
+.venv\Scripts\python.exe -m pip install --upgrade pip >nul
+.venv\Scripts\python.exe -c "import tomllib; d=tomllib.load(open('pyproject.toml','rb')); open('.build-reqs.txt','w').write(chr(10).join(d['project']['dependencies']))"
 if errorlevel 1 goto fail
-pip install pyinstaller
+.venv\Scripts\python.exe -m pip install -r .build-reqs.txt
 if errorlevel 1 goto fail
 del .build-reqs.txt >nul 2>&1
-echo [4/4] Building %MODE% ^| version %VER% ...
-python make_version.py %VER%
-pyinstaller --noconfirm --clean messagebit.spec
-if errorlevel 1 goto fail
-goto done
+goto have_env
 
-:done
+:have_env
+set PY=.venv\Scripts\python.exe
+echo Ensuring PyInstaller is installed...
+%PY% -m pip show pyinstaller >nul 2>nul || %PY% -m pip install pyinstaller
+if errorlevel 1 goto fail
+echo Building %MODE% ...
+if "%VER%"=="" (%PY% make_version.py) else (%PY% make_version.py %VER%)
+%PY% -m PyInstaller --noconfirm --clean messagebit.spec
+if errorlevel 1 goto fail
+
 echo.
-echo Build finished: mode %MB_BUILD_MODE%, version %VER%
-echo   onedir  -^> dist\MessageBit\MessageBit.exe
+echo Build finished: %MB_BUILD_MODE%
 echo   onefile -^> dist\MessageBit.exe
+echo   onedir  -^> dist\MessageBit\MessageBit.exe
 pause
 exit /b 0
+
+:no_python
+echo Python not found. Install Python 3.11+ from https://www.python.org/downloads/ and retry.
+pause
+exit /b 1
 
 :fail
 echo.

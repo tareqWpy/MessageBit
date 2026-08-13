@@ -47,13 +47,13 @@ git clone https://github.com/tareqWpy/messagebit.git
 
 هیچ پیش نیازی جز **Python 3.11+** روی `PATH` لازم نیست. فایل `build.bat` اگر [uv](https://docs.astral.sh/uv/) نصب باشد از آن استفاده می کند، وگرنه خودش یک virtual environment محلی می سازد و همه وابستگی ها را با `pip` نصب می کند.
 
-با یک دستور، یک فایل اجراییِ تکی و قابل جابه جایی ساخته می شود:
+فقط با همین یک دستور، یک فایل اجراییِ تکی ساخته می شود (در PowerShell اول `.\` بگذار):
 
 ```bat
-build.bat onefile 1.8.0
+build.bat
 ```
 
-برای ساختِ پوشه ای (توصیه شده برای توزیع گسترده):
+خروجی `dist\MessageBit.exe` است و نسخه را از `version.py` می خواند. آرگومان های اختیاری، حالت و نسخه را تغییر می دهند:
 
 ```bat
 build.bat onedir 1.8.0
@@ -105,7 +105,7 @@ run.bat
 ## تست
 
 ```bat
-uv run pytest tests/
+.venv\Scripts\python -m pytest tests/
 ```
 
 ۸۲ تست، لایه های پروتکل، ذخیره سازی و FastAPI را پوشش می دهند.

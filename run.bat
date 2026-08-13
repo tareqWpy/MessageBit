@@ -1,40 +1,42 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 
-where uv >nul 2>nul
-if %errorlevel%==0 goto run_uv
-goto run_venv
+if exist ".venv\Scripts\python.exe" goto have_env
 
-:run_uv
+uv --version >nul 2>nul
+if not errorlevel 1 goto use_uv
+goto use_pip
+
+:use_uv
+echo Creating environment with uv...
 uv sync
-uv run python make_version.py
-uv run python app.py
+if errorlevel 1 goto fail
+goto have_env
+
+:use_pip
+echo uv not available. Creating .venv with pip...
+where python >nul 2>nul
+if errorlevel 1 goto no_python
+python -m venv .venv
+if errorlevel 1 goto fail
+.venv\Scripts\python.exe -m pip install --upgrade pip >nul
+.venv\Scripts\python.exe -c "import tomllib; d=tomllib.load(open('pyproject.toml','rb')); open('.build-reqs.txt','w').write(chr(10).join(d['project']['dependencies']))"
+if errorlevel 1 goto fail
+.venv\Scripts\python.exe -m pip install -r .build-reqs.txt
+if errorlevel 1 goto fail
+del .build-reqs.txt >nul 2>&1
+goto have_env
+
+:have_env
+set PY=.venv\Scripts\python.exe
+%PY% make_version.py
+%PY% app.py
 exit /b %errorlevel%
 
-:run_venv
-echo uv not found. Falling back to a local virtual environment.
-where python >nul 2>nul
-if errorlevel 1 (
-    echo Python not found. Install Python 3.11+ from https://www.python.org/downloads/ and retry.
-    pause
-    exit /b 1
-)
-if not exist .venv (
-    python -m venv .venv
-    if errorlevel 1 goto fail
-    call .venv\Scripts\activate.bat
-    python -c "import tomllib; d=tomllib.load(open('pyproject.toml','rb')); open('.build-reqs.txt','w').write(chr(10).join(d['project']['dependencies']))"
-    if errorlevel 1 goto fail
-    python -m pip install --upgrade pip >nul
-    pip install -r .build-reqs.txt
-    if errorlevel 1 goto fail
-    del .build-reqs.txt >nul 2>&1
-) else (
-    call .venv\Scripts\activate.bat
-)
-python make_version.py
-python app.py
-exit /b %errorlevel%
+:no_python
+echo Python not found. Install Python 3.11+ from https://www.python.org/downloads/ and retry.
+pause
+exit /b 1
 
 :fail
 echo.
