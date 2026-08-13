@@ -31,25 +31,38 @@ a = Analysis(
 
 pyz = PYZ(a.pure)
 
-import os
-
 version_file = "version_info.txt" if os.path.exists("version_info.txt") else None
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name="MessageBit",
-    console=False,
-    disable_windowed_traceback=False,
-    icon="assets/icon.ico",
-    version=version_file,
-)
+if ONEFILE:
+    exe = EXE(
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.datas,
+        [],
+        exclude_binaries=False,
+        name="MessageBit",
+        console=False,
+        disable_windowed_traceback=False,
+        icon="assets/icon.ico",
+        version=version_file,
+    )
+else:
+    exe = EXE(
+        pyz,
+        a.scripts,
+        [],
+        exclude_binaries=True,
+        name="MessageBit",
+        console=False,
+        disable_windowed_traceback=False,
+        icon="assets/icon.ico",
+        version=version_file,
+    )
 
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    name="MessageBit",
-)
+    coll = COLLECT(
+        exe,
+        a.binaries,
+        a.datas,
+        name="MessageBit",
+    )
