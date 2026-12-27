@@ -8,6 +8,18 @@ function post(path,body){
 }
 function esc(s){const d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML;}
 function toast(m,type){const t=document.getElementById("toast");t.textContent=m;t.classList.remove("info","success","error","warn");if(type)t.classList.add(type);t.classList.add("show");clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove("show"),2800);}
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);}
+  catch(e){
+    const ta=document.createElement("textarea");
+    ta.value=text;ta.style.position="fixed";ta.style.opacity="0";
+    document.body.appendChild(ta);ta.select();
+    const ok=document.execCommand("copy");
+    ta.remove();
+    if(!ok){toast(tr("toast.copyFailed"),"error");return;}
+  }
+  toast(tr("toast.copied"),"success");
+}
 const PALETTE=["#2f7fe0","#53bdeb","#7c6cff","#e0669a","#20b3b3","#e0913a","#8b95a7","#5b8def"];
 function colorFor(s){s=s||"?";let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return PALETTE[h%PALETTE.length];}
 function initial(name,number){const s=(name||number||"?").trim();return (s.replace(/^[+]/,"")[0]||"?").toUpperCase();}

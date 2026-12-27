@@ -150,7 +150,44 @@ function hlText(text){
   return out;
 }
 
+// The thread is rebuilt when a message arrives or is marked read, so the text
+// the user selected is remembered as (message id, offset) and selected again.
+let textDragging=false;
+function saveTextSelection(t){
+  const sel=window.getSelection();
+  if(!sel.rangeCount||sel.isCollapsed)return null;
+  const range=sel.getRangeAt(0);
+  const els=[...t.querySelectorAll(".bubble[data-id] .bub-text")].filter(el=>range.intersectsNode(el));
+  if(!els.length)return null;
+  const point=(el,node,offset,outside)=>{
+    if(!el.contains(node))return {id:el.parentNode.dataset.id,at:outside};
+    const r=document.createRange();r.selectNodeContents(el);r.setEnd(node,offset);
+    return {id:el.parentNode.dataset.id,at:r.toString().length};
+  };
+  const last=els[els.length-1];
+  return {
+    start:point(els[0],range.startContainer,range.startOffset,0),
+    end:point(last,range.endContainer,range.endOffset,last.textContent.length)
+  };
+}
+function restoreTextSelection(t,saved){
+  const locate=(p)=>{
+    const b=[...t.querySelectorAll(".bubble[data-id]")].find(el=>el.dataset.id===p.id);
+    if(!b)return null;
+    const walker=document.createTreeWalker(b.querySelector(".bub-text"),NodeFilter.SHOW_TEXT);
+    let left=p.at,node;
+    while((node=walker.nextNode())){
+      if(left<=node.length)return [node,left];
+      left-=node.length;
+    }
+    return null;
+  };
+  const a=locate(saved.start),b=locate(saved.end);
+  if(a&&b)window.getSelection().setBaseAndExtent(a[0],a[1],b[0],b[1]);
+}
+
 function buildThread(data,force){
+  if(textDragging&&!force)return;
   threadData=data;
   const t=document.getElementById("thread");
   const filtering=!!chatQ;
@@ -165,6 +202,7 @@ function buildThread(data,force){
   applyAvatarEl(document.getElementById("headAvatar"),data.number,data.name,data.avatar);
   document.getElementById("headName").textContent=data.name||data.number||tr("label.unknown");
   document.getElementById("headNum").textContent=data.number||"";
+  const selected=chatChanged?null:saveTextSelection(t);
   t.innerHTML="";
   if(filtering&&!msgs.length){
     const e=document.createElement("div");e.className="date-sep";e.textContent=tr("thread.noResults");t.appendChild(e);
@@ -185,9 +223,9 @@ function buildThread(data,force){
     if(m.id){b.dataset.id=m.id;if(isUnread)b.dataset.unread="1";if(!force&&!chatChanged&&!filtering&&!prevThreadIds.has(m.id))b.classList.add("msg-fresh");}
     const time=(m.ts||"").split(" ")[1]||"";
     const mark=m.direction==="out"?tick(m.status):"";
-    b.innerHTML="<div>"+hlText(m.content)+'</div><div class="meta">'+esc(time)+mark+'</div><span class="bub-check">✓</span>';
+    b.innerHTML='<div class="bub-text">'+hlText(m.content)+'</div><div class="meta">'+esc(time)+mark+'</div><span class="bub-check">✓</span>';
     if(m.id){
-      b.oncontextmenu=(e)=>{e.preventDefault();openMsgMenu(e.clientX,e.clientY,m.id,b);};
+      b.oncontextmenu=(e)=>{e.preventDefault();openMsgMenu(e.clientX,e.clientY,m,b);};
     }
     t.appendChild(b);
   });
@@ -196,6 +234,7 @@ function buildThread(data,force){
   prevThreadIds=new Set(data.messages.map(m=>m.id).filter(Boolean));
   observeUnread(t);
   applyMsgSelection();
+  if(selected)restoreTextSelection(t,selected);
   let jumped=false;
   if(jumpMsgId){
     const target=t.querySelector('.bubble[data-id="'+jumpMsgId+'"]');
@@ -220,13 +259,18 @@ function buildThread(data,force){
   checkSeen();
 }
 
-function openMsgMenu(x,y,id,el){
+function openMsgMenu(x,y,m,el){
+  const id=m.id;
+  const sel=window.getSelection();
+  const selected=sel.rangeCount&&sel.getRangeAt(0).intersectsNode(el.querySelector(".bub-text"))?sel.toString().trim():"";
   const items=[
+    {act:"copy",icon:SVG.copy,label:selected?tr("menu.copySelection"):tr("menu.copy")},
     {act:"select",icon:SVG.select,label:tr("menu.selectShort")},
     {act:"del",icon:SVG.trash,label:tr("menu.delete"),danger:true}
   ];
   popMenu(x,y,items,(act)=>{
-    if(act==="select")enterMsgSelect(id);
+    if(act==="copy")copyText(selected||m.content||"");
+    else if(act==="select"){sel.removeAllRanges();enterMsgSelect(id);}
     else deleteMessage(id,el);
   });
 }

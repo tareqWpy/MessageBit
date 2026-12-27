@@ -349,7 +349,8 @@ def main():
                     pass
 
         window = webview.create_window(
-            WINDOW_TITLE, url, width=1040, height=720, min_size=(900, 560), js_api=Api()
+            WINDOW_TITLE, url, width=1040, height=720, min_size=(900, 560), js_api=Api(),
+            text_select=True,  # off by default; style.css limits it to the message text
         )
         state["window"] = window
 

@@ -21,7 +21,8 @@ html[data-theme="light"]{
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);
   font-family:'IRANSansX',"Segoe UI",Tahoma,Arial,sans-serif;font-size:14px;overflow:hidden;
-  transition:background .25s,color .25s}
+  user-select:none;transition:background .25s,color .25s}
+input,textarea{user-select:text}
 button,input,textarea{font-family:inherit}
 .item-name,.chat-head .name,.brand h1,.badge,.btn,.tab{font-weight:600}
 .app{display:flex;height:100vh}
@@ -148,7 +149,10 @@ button,input,textarea{font-family:inherit}
 .chat-search input:focus{outline:none;box-shadow:0 0 0 1px var(--line2)}
 .thread{position:relative;z-index:1;flex:1;overflow-y:auto;scrollbar-gutter:stable;padding:22px 8%;
   display:flex;flex-direction:column;gap:4px}
-.thread.selecting{user-select:none}
+.bubble{user-select:text}
+.bub-text{cursor:text}
+.bubble .meta,.bub-check,.thread.selecting .bubble{user-select:none}
+.thread.selecting .bub-text{cursor:pointer}
 .bubble{position:relative;max-width:65%;padding:8px 11px 6px;border-radius:9px;line-height:1.6;font-size:14px;
   word-wrap:break-word;white-space:pre-wrap;box-shadow:0 1px 1px rgba(0,0,0,.18);margin-bottom:3px;
   transition:transform .18s ease,opacity .18s ease}

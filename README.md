@@ -32,6 +32,7 @@ It solves two problems with the modem's built-in tool: the 100-message memory ca
 - 📁 **Folders and tabs**, pin / mute / block, and per-message read tracking.
 - 🌍 **Bilingual Persian/English** with instant switch and RTL/LTR support.
 - 🔔 **Custom Telegram-style notifications** in the screen corner (Windows toast as fallback).
+- 📋 **Copy from messages**: select any part of a message (such as a code) or copy it all from the right-click menu.
 - 📇 **Import from Google Contacts** (CSV or vCard export): only new numbers are added, contacts you already have are never changed.
 - 🔄 **Refresh control**: check now, manual only, smart, or a fixed interval from every second to every minute.
 - 🎨 **Light/dark theme** following the system, accent color picker, and chat wallpaper.

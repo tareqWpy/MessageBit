@@ -81,7 +81,7 @@ document.addEventListener("click",(e)=>{
   const cp=document.getElementById("calPop");
   if(cp.classList.contains("show")&&!cp.contains(e.target)&&!document.getElementById("calBtn").contains(e.target))closeCal();
 });
-document.addEventListener("mouseup",()=>{selDrag=false;lastDragId=null;});
+document.addEventListener("mouseup",()=>{textDragging=false;selDrag=false;lastDragId=null;});
 window.addEventListener("scroll",()=>{if(menuOpen)closeMenu();},true);
 function bubbleAtY(y){
   const bubs=document.getElementById("thread").querySelectorAll(".bubble[data-id]");
@@ -92,7 +92,7 @@ let lastDragId=null;
 (function(){
   const t=document.getElementById("thread");
   t.addEventListener("mousedown",(e)=>{
-    if(selMode!=="msgs")return;
+    if(selMode!=="msgs"){textDragging=e.button===0;return;}
     const b=bubbleAtY(e.clientY);
     if(!b)return;
     e.preventDefault();
