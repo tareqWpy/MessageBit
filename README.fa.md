@@ -59,7 +59,7 @@ build.bat
 خروجی `dist\MessageBit.exe` است و نسخه را از `version.py` می خواند. آرگومان های اختیاری، حالت و نسخه را تغییر می دهند:
 
 ```bat
-build.bat onedir 1.8.0
+build.bat onedir 1.9.0
 ```
 
 خروجی ها:

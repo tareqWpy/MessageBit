@@ -59,7 +59,7 @@ build.bat
 That produces `dist\MessageBit.exe` using the version in `version.py`. Optional arguments override the mode and version:
 
 ```bat
-build.bat onedir 1.8.0
+build.bat onedir 1.9.0
 ```
 
 Outputs:
