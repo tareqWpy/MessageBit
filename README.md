@@ -32,6 +32,9 @@ It solves two problems with the modem's built-in tool: the 100-message memory ca
 - 📁 **Folders and tabs**, pin / mute / block, and per-message read tracking.
 - 🌍 **Bilingual Persian/English** with instant switch and RTL/LTR support.
 - 🔔 **Custom Telegram-style notifications** in the screen corner (Windows toast as fallback).
+- 📋 **Copy from messages**: select any part of a message (such as a code) or copy it all from the right-click menu.
+- 📇 **Import from Google Contacts** (CSV or vCard export): only new numbers are added, contacts you already have are never changed.
+- 🔄 **Refresh control**: check now, manual only, smart, or a fixed interval from every second to every minute.
 - 🎨 **Light/dark theme** following the system, accent color picker, and chat wallpaper.
 - 🛎️ **System tray**, single-instance, and a background poller with adaptive backoff.
 
@@ -56,7 +59,7 @@ build.bat
 That produces `dist\MessageBit.exe` using the version in `version.py`. Optional arguments override the mode and version:
 
 ```bat
-build.bat onedir 1.8.0
+build.bat onedir 1.9.0
 ```
 
 Outputs:
@@ -92,7 +95,7 @@ All user data lives in `%APPDATA%\MessageBit` (no admin rights required), so swa
 %APPDATA%\MessageBit\background.img   chat wallpaper
 ```
 
-Settings are read from `config.json` or environment variables (see `.env.example`). Key options: `language`, `poll_interval`, `auto_delete`, `keep_on_device`, `use_mock`.
+Settings are read from `config.json` or environment variables (see `.env.example`). Key options: `language`, `poll_mode` (`adaptive`, `fixed`, `manual`), `poll_interval`, `auto_delete`, `keep_on_device`, `use_mock`.
 
 ## Security
 
@@ -108,7 +111,7 @@ Settings are read from `config.json` or environment variables (see `.env.example
 python -m uv run pytest tests/
 ```
 
-82 tests cover the core protocol, storage, and FastAPI layers.
+121 tests cover the core protocol, storage, and FastAPI layers.
 
 ## License
 

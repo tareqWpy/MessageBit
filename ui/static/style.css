@@ -21,7 +21,8 @@ html[data-theme="light"]{
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);
   font-family:'IRANSansX',"Segoe UI",Tahoma,Arial,sans-serif;font-size:14px;overflow:hidden;
-  transition:background .25s,color .25s}
+  user-select:none;transition:background .25s,color .25s}
+input,textarea{user-select:text}
 button,input,textarea{font-family:inherit}
 .item-name,.chat-head .name,.brand h1,.badge,.btn,.tab{font-weight:600}
 .app{display:flex;height:100vh}
@@ -108,6 +109,9 @@ button,input,textarea{font-family:inherit}
 .ctx-item.on:hover{background:var(--hover)}
 .ctx-item .ci-ico{width:18px;text-align:center;display:flex;align-items:center;justify-content:center}
 .ctx-item .ci-ico svg{width:17px;height:17px}
+.ctx-sep{height:1px;background:var(--line2);margin:6px -6px}
+.ctx-head{padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.ctx-head div{font-size:11.5px;margin-top:4px}
 .avatar{width:48px;height:48px;min-width:48px;border-radius:50%;display:flex;
   align-items:center;justify-content:center;font-weight:600;font-size:17px;color:#fff}
 .item-body{flex:1;min-width:0;border-top:0}
@@ -145,7 +149,10 @@ button,input,textarea{font-family:inherit}
 .chat-search input:focus{outline:none;box-shadow:0 0 0 1px var(--line2)}
 .thread{position:relative;z-index:1;flex:1;overflow-y:auto;scrollbar-gutter:stable;padding:22px 8%;
   display:flex;flex-direction:column;gap:4px}
-.thread.selecting{user-select:none}
+.bubble{user-select:text}
+.bub-text{cursor:text}
+.bubble .meta,.bub-check,.thread.selecting .bubble{user-select:none}
+.thread.selecting .bub-text{cursor:pointer}
 .bubble{position:relative;max-width:65%;padding:8px 11px 6px;border-radius:9px;line-height:1.6;font-size:14px;
   word-wrap:break-word;white-space:pre-wrap;box-shadow:0 1px 1px rgba(0,0,0,.18);margin-bottom:3px;
   transition:transform .18s ease,opacity .18s ease}
@@ -249,7 +256,7 @@ button,input,textarea{font-family:inherit}
 .modal.col .modal-foot{flex:0 0 auto;margin:0;padding:14px 22px;border-top:1px solid var(--line);background:var(--panel)}
 .modal.sheet{width:440px;height:78vh;max-height:78vh;display:flex;flex-direction:column;padding:0;overflow:hidden}
 .modal h2{margin:0 0 16px;font-size:17px}
-.modal .msg{font-size:14px;color:var(--text);line-height:1.7;margin:0 0 18px}
+.modal .msg{font-size:14px;color:var(--text);line-height:1.7;margin:0 0 18px;white-space:pre-line}
 .field{margin-bottom:20px}
 .field label{display:block;font-size:13px;font-weight:500;color:var(--text);margin-bottom:6px}
 .field.numrow{display:flex;align-items:center;justify-content:space-between;gap:14px}
@@ -294,7 +301,17 @@ button,input,textarea{font-family:inherit}
 .toast.success{background:color-mix(in srgb,#22c55e 16%,color-mix(in srgb,var(--panel) 78%,transparent));border-color:color-mix(in srgb,#22c55e 38%,transparent)}
 .toast.error{background:color-mix(in srgb,var(--red) 16%,color-mix(in srgb,var(--panel) 78%,transparent));border-color:color-mix(in srgb,var(--red) 38%,transparent)}
 .toast.warn{background:color-mix(in srgb,#e0a13a 16%,color-mix(in srgb,var(--panel) 78%,transparent));border-color:color-mix(in srgb,#e0a13a 38%,transparent)}
-.search-input{position:relative;display:flex;align-items:center}
+.search-row{display:flex;gap:8px}
+.search-input{position:relative;display:flex;align-items:center;flex:1;min-width:0}
+.split-btn{display:flex;flex:0 0 auto;background:var(--panel2);border-radius:9px;overflow:hidden}
+.split-btn button{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0 9px;
+  display:flex;align-items:center;transition:.15s}
+.split-btn button+button{padding:0 5px;border-inline-start:1px solid var(--line2)}
+.split-btn button:hover{color:var(--text);background:var(--hover)}
+.split-btn button:disabled{cursor:default}
+.split-btn svg{width:18px;height:18px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.split-btn .spin svg{animation:spin .8s linear infinite}
 .search-input input{flex:1;padding-left:38px}
 .cal-btn{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;
   border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;

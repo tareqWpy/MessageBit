@@ -174,6 +174,7 @@ def build_context():
     poller = Poller(
         modem,
         store,
+        mode=cfg.get("poll_mode"),
         interval=cfg["poll_interval"],
         active_interval=cfg.get("active_poll_interval", 5),
         max_interval=cfg.get("max_poll_interval", 60),
@@ -348,7 +349,8 @@ def main():
                     pass
 
         window = webview.create_window(
-            WINDOW_TITLE, url, width=1040, height=720, min_size=(900, 560), js_api=Api()
+            WINDOW_TITLE, url, width=1040, height=720, min_size=(900, 560), js_api=Api(),
+            text_select=True,  # off by default; style.css limits it to the message text
         )
         state["window"] = window
 

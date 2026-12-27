@@ -8,6 +8,18 @@ function post(path,body){
 }
 function esc(s){const d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML;}
 function toast(m,type){const t=document.getElementById("toast");t.textContent=m;t.classList.remove("info","success","error","warn");if(type)t.classList.add(type);t.classList.add("show");clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove("show"),2800);}
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);}
+  catch(e){
+    const ta=document.createElement("textarea");
+    ta.value=text;ta.style.position="fixed";ta.style.opacity="0";
+    document.body.appendChild(ta);ta.select();
+    const ok=document.execCommand("copy");
+    ta.remove();
+    if(!ok){toast(tr("toast.copyFailed"),"error");return;}
+  }
+  toast(tr("toast.copied"),"success");
+}
 const PALETTE=["#2f7fe0","#53bdeb","#7c6cff","#e0669a","#20b3b3","#e0913a","#8b95a7","#5b8def"];
 function colorFor(s){s=s||"?";let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return PALETTE[h%PALETTE.length];}
 function initial(name,number){const s=(name||number||"?").trim();return (s.replace(/^[+]/,"")[0]||"?").toUpperCase();}
@@ -75,12 +87,13 @@ function togglePalette(e){
   p.style.left=Math.max(8,x)+"px";p.style.top=y+"px";
 }
 
-function confirmModal(message,title,yesLabel){
+function confirmModal(message,title,yesLabel,harmless){
   return new Promise(resolve=>{
     const bg=document.getElementById("confirmModal");
     document.getElementById("confirmTitle").textContent=title||tr("confirm.title");
     document.getElementById("confirmMsg").textContent=message;
     document.getElementById("confirmYes").textContent=yesLabel||tr("btn.confirm");
+    document.getElementById("confirmYes").classList.toggle("danger",!harmless);
     const yes=document.getElementById("confirmYes"),no=document.getElementById("confirmNo");
     function done(v){bg.classList.remove("show");yes.onclick=null;no.onclick=null;resolve(v);}
     yes.onclick=()=>done(true);
@@ -93,6 +106,8 @@ async function loadStatus(){
   try{
     const s=await api("/api/status");
     if(typeof s.attending==="boolean")ATTENDING=s.attending;
+    if(s.poll_mode)pollMode=s.poll_mode;
+    if(typeof s.poll_interval==="number")pollInterval=s.poll_interval;
     if(typeof s.poll_interval==="number")REFRESH_MS=Math.max(1000,Math.min(4000,s.poll_interval*1000));
     if(s.tab_counts){tabCounts=s.tab_counts;if(typeof updateTabBadges==="function")updateTabBadges();}
     document.title=(s.unread>0?"("+s.unread+") ":"")+APP_NAME;

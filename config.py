@@ -27,6 +27,7 @@ DEFAULTS = {
     "modem_ip": "192.168.1.1",
     "modem_user": "admin",
     "modem_pass": "admin",
+    "poll_mode": "adaptive",
     "poll_interval": 15,
     "active_poll_interval": 5,
     "max_poll_interval": 60,

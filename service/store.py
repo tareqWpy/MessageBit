@@ -4,7 +4,8 @@ import sqlite3
 import threading
 import time
 
-from core.protocol import format_jalali, number_tail, display_ts, norm_fa, match_span
+from core.protocol import decode_damaged_hex, format_jalali, number_tail, display_ts, norm_fa, match_span
+from service.contacts_import import canonical_number
 
 
 SCHEMA = """
@@ -86,6 +87,25 @@ class Store:
         if version < 1:
             self._build_fts()
             self.conn.execute("PRAGMA user_version = 1")
+        if version < 2:
+            self._repair_hex_messages()
+            self.conn.execute("PRAGMA user_version = 2")
+
+    def _repair_hex_messages(self):
+        """Older versions stored the raw hex when a message was slightly damaged."""
+        rows = self.conn.execute(
+            "SELECT rowid, content FROM messages WHERE direction='in' "
+            "AND length(content) >= 8 AND content NOT GLOB '*[^0-9A-Fa-f]*'"
+        ).fetchall()
+        for row in rows:
+            text = decode_damaged_hex(row["content"])
+            if text is None:
+                continue
+            self.conn.execute("UPDATE messages SET content=? WHERE rowid=?", (text, row["rowid"]))
+            if self.fts:
+                self.conn.execute(
+                    "UPDATE msg_fts SET norm=? WHERE rowid=?", (norm_fa(text), row["rowid"])
+                )
 
     def _build_fts(self):
         if not self.fts:
@@ -145,6 +165,13 @@ class Store:
             exists = self.conn.execute("SELECT 1 FROM messages WHERE id=?", (key,)).fetchone()
             if exists:
                 return False
+            raw = message.get("raw_content")
+            if raw and raw != message.get("content"):
+                # Repaired messages still carry the key made from their raw hex.
+                old = self._key({**message, "content": raw})
+                if self.conn.execute("UPDATE messages SET id=? WHERE id=?", (key, old)).rowcount:
+                    self.conn.commit()
+                    return False
             created = message.get("ts_epoch") or time.time()
             content = message.get("content", "")
             cur = self.conn.execute(
@@ -584,6 +611,32 @@ class Store:
                 (number, name),
             )
             self.conn.commit()
+
+    def import_contacts(self, contacts, dry_run=False):
+        """Add (number, name) pairs without touching contacts that already have a name."""
+        added = existing = renamed = 0
+        with self.lock:
+            saved = {}
+            for row in self.conn.execute("SELECT number, name FROM contacts").fetchall():
+                key = canonical_number(row["number"]) or row["number"]
+                if not saved.get(key, ("", ""))[1]:
+                    saved[key] = (row["number"], row["name"] or "")
+            for number, name in contacts:
+                saved_number, saved_name = saved.get(number, (number, ""))
+                if saved_name:
+                    existing += 1
+                    if saved_name != name:
+                        renamed += 1
+                    continue
+                added += 1
+                if not dry_run:
+                    self.conn.execute(
+                        "INSERT INTO contacts (number, name) VALUES (?,?) "
+                        "ON CONFLICT(number) DO UPDATE SET name=excluded.name",
+                        (saved_number, name),
+                    )
+            self.conn.commit()
+        return {"added": added, "existing": existing, "different_name": renamed}
 
     def list_contacts(self):
         rows = self.conn.execute("SELECT number, name FROM contacts ORDER BY name").fetchall()
