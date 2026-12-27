@@ -111,7 +111,7 @@ Settings are read from `config.json` or environment variables (see `.env.example
 python -m uv run pytest tests/
 ```
 
-109 tests cover the core protocol, storage, and FastAPI layers.
+121 tests cover the core protocol, storage, and FastAPI layers.
 
 ## License
 

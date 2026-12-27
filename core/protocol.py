@@ -182,13 +182,43 @@ def looks_like_ucs2_hex(value):
     return all(c in "0123456789abcdefABCDEF" for c in value)
 
 
+def _is_common_char(ch):
+    code = ord(ch)
+    return (
+        ch in "\n\r\t"
+        or 0x20 <= code < 0x250          # Latin
+        or 0x600 <= code < 0x700        # Arabic and Persian
+        or 0x2000 <= code < 0x2C00      # punctuation and symbols
+        or 0xFB50 <= code < 0xFFFE      # presentation forms, variation selectors
+        or code >= 0x1F000              # emoji
+    )
+
+
+def decode_damaged_hex(value):
+    """Decode UCS2 hex that is cut short or has half an emoji in it.
+
+    Returns None when the value does not look like encoded text, so that a long
+    number written in a message is not turned into random characters.
+    """
+    if not isinstance(value, str) or len(value) < 8:
+        return None
+    if any(c not in "0123456789abcdefABCDEF" for c in value):
+        return None
+    whole = value[: len(value) - len(value) % 4]
+    text = bytes.fromhex(whole).decode("utf-16-be", errors="replace")
+    if sum(map(_is_common_char, text)) < 0.9 * len(text):
+        return None
+    return text
+
+
 def decode_content(value):
     if looks_like_ucs2_hex(value):
         try:
             return bytes.fromhex(value).decode("utf-16-be")
         except (ValueError, UnicodeDecodeError):
-            return value
-    return value
+            pass
+    text = decode_damaged_hex(value)
+    return value if text is None else text
 
 
 def now_sms_time(tz_offset="+3.5"):
@@ -314,11 +344,13 @@ def normalize_received(raw):
     for item in items:
         raw_ts = str(_first(item, TIME_KEYS))
         dt = parse_sms_time(raw_ts)
+        raw_content = str(_first(item, CONTENT_KEYS))
         result.append(
             {
                 "id": str(_first(item, ID_KEYS)),
                 "number": clean_number(_first(item, NUMBER_KEYS)),
-                "content": decode_content(str(_first(item, CONTENT_KEYS))),
+                "content": decode_content(raw_content),
+                "raw_content": raw_content,
                 "ts": format_jalali(dt) if dt else raw_ts,
                 "ts_epoch": dt.timestamp() if dt else None,
                 "direction": "in",

@@ -4,7 +4,7 @@ import sqlite3
 import threading
 import time
 
-from core.protocol import format_jalali, number_tail, display_ts, norm_fa, match_span
+from core.protocol import decode_damaged_hex, format_jalali, number_tail, display_ts, norm_fa, match_span
 from service.contacts_import import canonical_number
 
 
@@ -87,6 +87,25 @@ class Store:
         if version < 1:
             self._build_fts()
             self.conn.execute("PRAGMA user_version = 1")
+        if version < 2:
+            self._repair_hex_messages()
+            self.conn.execute("PRAGMA user_version = 2")
+
+    def _repair_hex_messages(self):
+        """Older versions stored the raw hex when a message was slightly damaged."""
+        rows = self.conn.execute(
+            "SELECT rowid, content FROM messages WHERE direction='in' "
+            "AND length(content) >= 8 AND content NOT GLOB '*[^0-9A-Fa-f]*'"
+        ).fetchall()
+        for row in rows:
+            text = decode_damaged_hex(row["content"])
+            if text is None:
+                continue
+            self.conn.execute("UPDATE messages SET content=? WHERE rowid=?", (text, row["rowid"]))
+            if self.fts:
+                self.conn.execute(
+                    "UPDATE msg_fts SET norm=? WHERE rowid=?", (norm_fa(text), row["rowid"])
+                )
 
     def _build_fts(self):
         if not self.fts:
@@ -146,6 +165,13 @@ class Store:
             exists = self.conn.execute("SELECT 1 FROM messages WHERE id=?", (key,)).fetchone()
             if exists:
                 return False
+            raw = message.get("raw_content")
+            if raw and raw != message.get("content"):
+                # Repaired messages still carry the key made from their raw hex.
+                old = self._key({**message, "content": raw})
+                if self.conn.execute("UPDATE messages SET id=? WHERE id=?", (key, old)).rowcount:
+                    self.conn.commit()
+                    return False
             created = message.get("ts_epoch") or time.time()
             content = message.get("content", "")
             cur = self.conn.execute(
