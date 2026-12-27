@@ -7,6 +7,8 @@ document.getElementById("settingsBtn").innerHTML=SVG.gear;
 document.getElementById("chatSearchBtn").innerHTML=SVG.search;
 document.getElementById("renameBtn").innerHTML=SVG.edit;
 document.getElementById("calBtn").innerHTML=SVG.calendar;
+document.getElementById("refreshBtn").innerHTML=SVG.refresh;
+document.getElementById("refreshMenuBtn").innerHTML=SVG.chevron;
 document.getElementById("calPrev").innerHTML=SVG.back;
 document.getElementById("calNext").innerHTML=SVG.back;
 document.getElementById("fab").innerHTML=SVG.compose;
@@ -41,6 +43,8 @@ document.querySelectorAll(".modal-x").forEach(b=>b.onclick=()=>{const m=b.closes
 document.getElementById("c_name").addEventListener("input",()=>{if(avDraft)avPreviewRefresh();});
 initCropperEvents();
 document.getElementById("search").oninput=onSearchInput;
+document.getElementById("refreshBtn").onclick=refreshNow;
+document.getElementById("refreshMenuBtn").onclick=openRefreshMenu;
 document.getElementById("calBtn").onclick=toggleCal;
 document.getElementById("calPop").addEventListener("click",(e)=>e.stopPropagation());
 document.getElementById("calPrev").onclick=()=>calShift(-1);

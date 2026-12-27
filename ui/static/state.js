@@ -3,6 +3,8 @@ const APP_NAME=window.MB.appName;
 let active=null,composing=false,view="messages";
 let convSig="",threadSig="",threadNum=null,threadData=null;
 let ATTENDING=true,menuOpen=false,REFRESH_MS=4000;
+let pollMode="adaptive",pollInterval=15,refreshing=false;
+const POLL_CHOICES=[1,2,5,10,15,30,60];
 let hasUnread=false,unreadCount=0;
 let readObserver=null;const pendingRead=new Set();let readTimer=null;
 let selMode=null;
@@ -17,6 +19,8 @@ let dateFrom=null,dateTo=null,searchObserver=null,jumpMsgId=null,prevThreadIds=n
 let tabCounts={all:{unread:0,unmuted:false},folders:{}};
 
 const SVG={
+  refresh:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0012 4a8 8 0 107.73 10h-2.08A6 6 0 1112 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>',
+  chevron:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>',
   calendar:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 2v2H5a2 2 0 00-2 2v13a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2h-2V2h-2v2H9V2H7zM5 9h14v10H5V9zm2 2v2h2v-2H7zm4 0v2h2v-2h-2zm4 0v2h2v-2h-2z"/></svg>',
   compose:'<svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M4 2h16a2 2 0 012 2v12a2 2 0 01-2 2H8l-5 4V4a2 2 0 012-2zm9 5h-2v3H8v2h3v3h2v-3h3v-2h-3V7z"/></svg>',
   plus:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 5h-2v6H5v2h6v6h2v-6h6v-2h-6V5z"/></svg>',

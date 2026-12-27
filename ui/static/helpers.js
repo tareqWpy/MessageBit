@@ -75,12 +75,13 @@ function togglePalette(e){
   p.style.left=Math.max(8,x)+"px";p.style.top=y+"px";
 }
 
-function confirmModal(message,title,yesLabel){
+function confirmModal(message,title,yesLabel,harmless){
   return new Promise(resolve=>{
     const bg=document.getElementById("confirmModal");
     document.getElementById("confirmTitle").textContent=title||tr("confirm.title");
     document.getElementById("confirmMsg").textContent=message;
     document.getElementById("confirmYes").textContent=yesLabel||tr("btn.confirm");
+    document.getElementById("confirmYes").classList.toggle("danger",!harmless);
     const yes=document.getElementById("confirmYes"),no=document.getElementById("confirmNo");
     function done(v){bg.classList.remove("show");yes.onclick=null;no.onclick=null;resolve(v);}
     yes.onclick=()=>done(true);
@@ -93,6 +94,8 @@ async function loadStatus(){
   try{
     const s=await api("/api/status");
     if(typeof s.attending==="boolean")ATTENDING=s.attending;
+    if(s.poll_mode)pollMode=s.poll_mode;
+    if(typeof s.poll_interval==="number")pollInterval=s.poll_interval;
     if(typeof s.poll_interval==="number")REFRESH_MS=Math.max(1000,Math.min(4000,s.poll_interval*1000));
     if(s.tab_counts){tabCounts=s.tab_counts;if(typeof updateTabBadges==="function")updateTabBadges();}
     document.title=(s.unread>0?"("+s.unread+") ":"")+APP_NAME;

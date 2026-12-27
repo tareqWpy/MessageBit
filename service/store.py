@@ -5,6 +5,7 @@ import threading
 import time
 
 from core.protocol import format_jalali, number_tail, display_ts, norm_fa, match_span
+from service.contacts_import import canonical_number
 
 
 SCHEMA = """
@@ -584,6 +585,32 @@ class Store:
                 (number, name),
             )
             self.conn.commit()
+
+    def import_contacts(self, contacts, dry_run=False):
+        """Add (number, name) pairs without touching contacts that already have a name."""
+        added = existing = renamed = 0
+        with self.lock:
+            saved = {}
+            for row in self.conn.execute("SELECT number, name FROM contacts").fetchall():
+                key = canonical_number(row["number"]) or row["number"]
+                if not saved.get(key, ("", ""))[1]:
+                    saved[key] = (row["number"], row["name"] or "")
+            for number, name in contacts:
+                saved_number, saved_name = saved.get(number, (number, ""))
+                if saved_name:
+                    existing += 1
+                    if saved_name != name:
+                        renamed += 1
+                    continue
+                added += 1
+                if not dry_run:
+                    self.conn.execute(
+                        "INSERT INTO contacts (number, name) VALUES (?,?) "
+                        "ON CONFLICT(number) DO UPDATE SET name=excluded.name",
+                        (saved_number, name),
+                    )
+            self.conn.commit()
+        return {"added": added, "existing": existing, "different_name": renamed}
 
     def list_contacts(self):
         rows = self.conn.execute("SELECT number, name FROM contacts ORDER BY name").fetchall()

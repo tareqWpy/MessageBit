@@ -12,6 +12,8 @@ from pydantic import BaseModel
 import config as appconfig
 import i18n
 from core.protocol import ModemOffline, ModemError, to_intl
+from service.contacts_import import ContactsFileError, parse_contacts
+from service.poller import ADAPTIVE, POLL_MODES
 from version import APP_NAME, APP_VERSION
 
 
@@ -20,7 +22,7 @@ log = logging.getLogger("messagebit.server")
 STATIC_TYPES = {".js": "application/javascript", ".css": "text/css"}
 
 SETTINGS_READ_KEYS = [
-    "language", "modem_ip", "modem_user", "poll_interval", "auto_delete", "keep_on_device",
+    "language", "modem_ip", "modem_user", "poll_mode", "poll_interval", "auto_delete", "keep_on_device",
     "drain_outbox", "keep_sent_on_device", "idle_notify_seconds", "notify_sound",
     "notify_custom", "notify_duration", "notify_position",
 ]
@@ -136,6 +138,11 @@ class AvatarBody(BaseModel):
 class AvatarImageBody(BaseModel):
     number: str = ""
     dataurl: str = ""
+
+
+class ContactsImportBody(BaseModel):
+    dataurl: str = ""
+    dry_run: bool = False
 
 
 class BackgroundBody(BaseModel):
@@ -263,9 +270,14 @@ def create_app(ctx):
             "last_error": state["last_error"],
             "unread": store.unread_count(),
             "attending": is_attending,
+            "poll_mode": config.get("poll_mode", ADAPTIVE),
             "poll_interval": config.get("poll_interval", 15),
             "tab_counts": store.tab_counts(),
         }
+
+    @app.post("/api/refresh")
+    def refresh():
+        return poller.refresh()
 
     @app.post("/api/presence")
     async def presence(request: Request):
@@ -452,6 +464,18 @@ def create_app(ctx):
             c["avatar"] = avatars.get(c["number"])
         return data
 
+    @app.post("/api/contacts/import")
+    def contacts_import(body: ContactsImportBody):
+        raw = _decode_dataurl(body.dataurl, limit=50_000_000)
+        if raw is None:
+            return JSONResponse({"ok": False, "error": "bad_file"}, status_code=400)
+        try:
+            contacts, skipped = parse_contacts(raw)
+        except ContactsFileError as error:
+            return JSONResponse({"ok": False, "error": str(error)}, status_code=400)
+        result = store.import_contacts(contacts, dry_run=body.dry_run)
+        return {"ok": True, "skipped": skipped, **result}
+
     @app.post("/api/contact/avatar")
     def contact_avatar(body: AvatarBody):
         number = to_intl(body.number.strip())
@@ -529,6 +553,8 @@ def create_app(ctx):
     @app.post("/api/settings")
     async def set_settings(request: Request):
         incoming = await request.json()
+        if incoming.get("poll_mode", ADAPTIVE) not in POLL_MODES:
+            return JSONResponse({"ok": False, "error": "bad_poll_mode"}, status_code=400)
         merged = dict(config)
         for key in SETTINGS_WRITE_KEYS:
             if key in incoming and incoming[key] != "":
@@ -543,7 +569,7 @@ def create_app(ctx):
                 except Exception:
                     log.warning("apply_language failed", exc_info=True)
         if poller:
-            poller.interval = int(config["poll_interval"])
+            poller.configure(config.get("poll_mode"), int(config["poll_interval"]))
             poller.auto_delete = bool(config["auto_delete"])
             poller.keep_on_device = int(config["keep_on_device"])
             poller.drain_outbox = bool(config["drain_outbox"])

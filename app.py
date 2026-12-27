@@ -174,6 +174,7 @@ def build_context():
     poller = Poller(
         modem,
         store,
+        mode=cfg.get("poll_mode"),
         interval=cfg["poll_interval"],
         active_interval=cfg.get("active_poll_interval", 5),
         max_interval=cfg.get("max_poll_interval", 60),

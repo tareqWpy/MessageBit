@@ -29,6 +29,54 @@ function openLangMenu(e){
   popMenu(r.left,r.bottom+6,items,(act)=>setLang(act));
 }
 
+function everyLabel(sec){
+  if(sec===1)return tr("refresh.everySecond");
+  if(sec===60)return tr("refresh.everyMinute");
+  return tr("refresh.everySeconds",{n:sec});
+}
+function pollLabel(){
+  return pollMode==="fixed"?everyLabel(pollInterval):tr("refresh."+pollMode);
+}
+function openRefreshMenu(e){
+  e.stopPropagation();
+  document.getElementById("palette").classList.remove("show");
+  const opt=(act,label,on)=>({act:act,icon:on?SVG.check:"",label:label,on:on});
+  const items=[
+    {head:tr("refresh.title"),sub:tr("refresh.current",{v:pollLabel()})},
+    {sep:true},
+    {act:"now",icon:SVG.refresh,label:tr("refresh.now")},
+    {sep:true},
+    opt("manual",tr("refresh.manual"),pollMode==="manual"),
+    opt("adaptive",tr("refresh.adaptive"),pollMode==="adaptive")
+  ];
+  POLL_CHOICES.forEach(s=>items.push(opt(String(s),everyLabel(s),pollMode==="fixed"&&pollInterval===s)));
+  const r=e.currentTarget.getBoundingClientRect();
+  popMenu(r.left,r.bottom+6,items,(act)=>act==="now"?refreshNow():setPolling(act));
+}
+async function setPolling(act){
+  const fixed=act!=="manual"&&act!=="adaptive";
+  const body={poll_mode:fixed?"fixed":act};
+  if(fixed)body.poll_interval=+act;
+  let r=null;
+  try{r=await post("/api/settings",body);}catch(e){}
+  if(!r||!r.ok){toast(tr("refresh.saveFailed"),"error");return;}
+  await loadStatus();
+  toast(tr("refresh.current",{v:pollLabel()}),"success");
+}
+async function refreshNow(){
+  if(refreshing)return;
+  refreshing=true;
+  const btn=document.getElementById("refreshBtn");
+  btn.disabled=true;btn.classList.add("spin");
+  let r=null;
+  try{r=await post("/api/refresh");}catch(e){}
+  refreshing=false;
+  btn.disabled=false;btn.classList.remove("spin");
+  if(!r||!r.ok){toast(tr("refresh.failed"),"error");return;}
+  refreshAll();
+  toast(r.new?tr("refresh.found",{n:r.new}):tr("refresh.none"),r.new?"success":"info");
+}
+
 function tabList(){
   const list=[];
   if(showAllTab())list.push({key:"all",name:tr("tab.all")});
@@ -164,6 +212,33 @@ async function pmSaveContact(){
   pmShowAdd(false);renderPick(document.getElementById("pickSearch").value);
   toast(tr("toast.contactSaved"),"success");
 }
+function pickContactsFile(){
+  const inp=document.createElement("input");inp.type="file";inp.accept=".csv,.vcf";
+  inp.onchange=()=>{
+    const f=inp.files&&inp.files[0];if(!f)return;
+    const rd=new FileReader();
+    rd.onerror=()=>toast(tr("import.failed"),"error");
+    rd.onload=()=>importContacts(rd.result).catch(()=>toast(tr("import.failed"),"error"));
+    rd.readAsDataURL(f);
+  };
+  inp.click();
+}
+async function importContacts(dataurl){
+  const plan=await post("/api/contacts/import",{dataurl:dataurl,dry_run:true});
+  if(!plan.ok){toast(tr("import.badFile"),"error");return;}
+  const lines=[tr("import.added",{n:plan.added})];
+  if(plan.existing)lines.push(tr("import.existing",{n:plan.existing}));
+  if(plan.different_name)lines.push(tr("import.differentName",{n:plan.different_name}));
+  if(plan.skipped)lines.push(tr("import.skipped",{n:plan.skipped}));
+  if(!plan.added){toast(tr("import.nothing"),"info");return;}
+  if(!await confirmModal(lines.join("\n"),tr("import.title"),tr("btn.add"),true))return;
+  const r=await post("/api/contacts/import",{dataurl:dataurl});
+  if(!r.ok){toast(tr("import.failed"),"error");return;}
+  pickContacts=await api("/api/contacts");
+  renderPick(document.getElementById("pickSearch").value);
+  convSig="";loadConvs();
+  toast(tr("import.done",{n:r.added}),"success");
+}
 function renderPick(q){
   const box=document.getElementById("pickList");
   box.innerHTML="";
@@ -174,6 +249,13 @@ function renderPick(q){
     '<div class="pk-sub desc">'+esc(tr("pick.addContactSub"))+'</div></div>';
   ar.onclick=()=>pmShowAdd(true);
   box.appendChild(ar);
+  const ir=document.createElement("div");
+  ir.className="pick-row";
+  ir.innerHTML='<div class="pk-ic accent">'+SVG.download+'</div>'+
+    '<div class="pk-body"><div class="pk-name">'+esc(tr("import.title"))+'</div>'+
+    '<div class="pk-sub desc">'+esc(tr("import.sub"))+'</div></div>';
+  ir.onclick=pickContactsFile;
+  box.appendChild(ir);
   const nr=document.createElement("div");
   nr.className="pick-row";
   nr.innerHTML='<div class="pk-ic accent">'+SVG.plus+'</div>'+
